@@ -47,19 +47,19 @@ test('runoff adds gradual drag; barrier stops outward motion but preserves tange
 });
 test('tilt right steers right in either landscape direction',()=>{
  const right=screenRoll(18,-60,90),flippedRight=screenRoll(-18,60,270);
- assert.ok(tiltAxis(right,screenRoll(0,-60,90))<-.7);
- assert.ok(tiltAxis(flippedRight,screenRoll(0,60,270))<-.7);
+ assert.ok(tiltAxis(right,screenRoll(0,-60,90))<-.5&&tiltAxis(right,screenRoll(0,-60,90))>-.7);
+ assert.ok(tiltAxis(flippedRight,screenRoll(0,60,270))<-.5&&tiltAxis(flippedRight,screenRoll(0,60,270))>-.7);
  const car=state();stepVehicle(car,{throttle:true,brake:false,left:false,right:false,drift:false,nitro:false},{steering:-.8,maxSpeed:100,acceleration:10,grip:13,nitroCapacity:1},.1);assert.ok(car.yaw<0,'negative steering turns right');
 });
 test('tilt left, dead zone, clamping and angle wrap behave predictably',()=>{
- assert.ok(tiltAxis(screenRoll(-18,-60,90),screenRoll(0,-60,90))>.7);
- assert.equal(tiltAxis(1.9,0),0);assert.equal(tiltAxis(-90,0),-1);assert.equal(tiltAxis(90,0),1);assert.ok(Math.abs(tiltAxis(-179,179))<.001);
+ assert.ok(tiltAxis(screenRoll(-18,-60,90),screenRoll(0,-60,90))>.5);
+ assert.equal(tiltAxis(2.9,0),0);assert.equal(tiltAxis(-32,0),-1);assert.equal(tiltAxis(32,0),1);assert.ok(Math.abs(tiltAxis(-179,179))<.001);
  assert.equal(screenRoll(null,10,90),null);assert.equal(screenRoll(NaN,10,90),null);assert.equal(screenRoll(0,0,90),null);
 });
 test('calibration and rotation changes reset steering without a sudden turn',()=>{
  const tilt=new TiltSteering();assert.equal(tilt.sample(9,-60,90,0),0);
  for(let i=1;i<=60;i++)tilt.sample(27,-60,90,i*16.667);
- assert.ok(tilt.axis<-.7);tilt.recenter();assert.equal(tilt.sample(27,-60,90,1100),0);
+ assert.ok(tilt.axis<-.5&&tilt.axis>-.7);tilt.recenter();assert.equal(tilt.sample(27,-60,90,1100),0);
  assert.equal(tilt.sample(-20,60,270,1200),0);
 });
 test('tilt smoothing is consistent across sensor event rates',()=>{

@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import {HDRLoader} from 'three/examples/jsm/loaders/HDRLoader.js';
 import type {Track} from './data';
+import {FrameBudget,pixelRatioLimit,type DeviceProfile} from './performance';
+export function deviceProfile():DeviceProfile{return {mobile:matchMedia('(pointer: coarse)').matches,memory:(navigator as Navigator & {deviceMemory?:number}).deviceMemory,cores:navigator.hardwareConcurrency};}
 
 /** Each scene owns its GPU textures. Three's image cache shares only decoded source data. */
 THREE.Cache.enabled=true;
@@ -63,29 +65,15 @@ export class TireTrails {
  }
 }
 
-/** Hysteresis avoids resolution oscillation. Physics always remains at 120 Hz. */
+/** Resolution and shadows adapt to measured frame times, including long frames. */
 export class AdaptiveResolution {
- private sum=0;private count=0;private elapsed=0;private cooldown=0;
- fps=60;scale:number;readonly max:number;readonly min:number;
- constructor(private renderer:THREE.WebGLRenderer,quality:string){
-  const mobile=matchMedia('(pointer: coarse)').matches;
-  this.max=Math.min(devicePixelRatio,quality==='low'?1:quality==='balanced'?1.25:mobile?1.5:1.75);
-  this.min=Math.min(this.max,quality==='low'?.65:.75);this.scale=this.max;
-  renderer.setPixelRatio(this.scale);
- }
- sample(delta:number){
-  if(delta<=0||delta>.5||document.hidden)return;
-  this.sum+=delta;this.count++;this.elapsed+=delta;this.cooldown-=delta;
-  if(this.elapsed<1)return;
-  const frame=this.sum/this.count;this.fps=Math.round(1/frame);
-  this.sum=0;this.count=0;this.elapsed=0;
-  if(this.cooldown>0)return;
-  let next=this.scale;
-  if(frame>1/48)next=Math.max(this.min,this.scale-.15);
-  else if(frame<1/58)next=Math.min(this.max,this.scale+.10);
-  if(Math.abs(next-this.scale)>.02){this.scale=next;this.renderer.setPixelRatio(next);this.cooldown=3;}
- }
- reset(){this.sum=0;this.count=0;this.elapsed=0;this.cooldown=2;}
+ private budget:FrameBudget;private device=deviceProfile();
+ constructor(private renderer:THREE.WebGLRenderer,private quality:string){this.budget=new FrameBudget(this.limit());renderer.setPixelRatio(this.scale);}
+ private limit(){const size=this.renderer.getSize(new THREE.Vector2());return pixelRatioLimit(this.quality,this.device,devicePixelRatio,size.x,size.y);}
+ get fps(){return this.budget.fps;}get scale(){return this.budget.scale;}get constrained(){return this.budget.constrained;}
+ resize(){const before=this.scale;this.budget.resize(this.limit());if(before!==this.scale)this.renderer.setPixelRatio(this.scale);}
+ sample(delta:number){if(document.hidden)return;const before=this.scale;this.budget.sample(delta);if(Math.abs(before-this.scale)>.001)this.renderer.setPixelRatio(this.scale);}
+ reset(){this.budget.reset();}
 }
 
 /** Contact AO stays grounded even when dynamic shadows are disabled. */

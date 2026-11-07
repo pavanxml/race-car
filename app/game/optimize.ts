@@ -1,5 +1,12 @@
 import * as THREE from 'three';
 import {mergeGeometries} from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+/** Call before adding cars/people. Static scenery never needs per-frame transforms. */
+export function freezeScenery(scene:THREE.Scene){
+ scene.updateMatrixWorld(true);
+ scene.traverse(object=>{
+  if(object instanceof THREE.Mesh||object instanceof THREE.Group){object.matrixAutoUpdate=false;object.matrixWorldAutoUpdate=false;}
+ });
+}
 /** Spatial cells preserve camera and shadow culling while batching static objects. */
 export function batchCircuit(scene:THREE.Scene){
  scene.updateMatrixWorld(true);const buckets=new Map<string,{material:THREE.MeshStandardMaterial;meshes:THREE.Mesh[];cast:boolean;receive:boolean}>(),position=new THREE.Vector3();

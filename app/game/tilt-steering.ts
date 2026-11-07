@@ -11,7 +11,7 @@ export function screenRoll(beta:number|null,gamma:number|null,screenAngle:number
  return Math.atan2(x*Math.cos(a)-y*Math.sin(a),x*Math.sin(a)+y*Math.cos(a))/radians;
 }
 export function tiltAxis(angle:number,neutral:number){
- const delta=wrap(angle-neutral),amount=Math.max(0,Math.abs(delta)-2)/23;
+ const delta=wrap(angle-neutral),amount=Math.max(0,Math.abs(delta)-3)/29;
  return Math.sign(delta)*Math.min(1,amount);
 }
 export class TiltSteering{
@@ -22,7 +22,7 @@ export class TiltSteering{
   if(this.orientation!==orientation){this.orientation=orientation;this.recenter();}
   if(this.neutral===null){this.neutral=roll;this.lastTime=now;return this.axis=0;}
   const dt=Math.max(0,Math.min(.1,(now-this.lastTime)/1000));this.lastTime=now;
-  this.axis+=(tiltAxis(roll,this.neutral)-this.axis)*(1-Math.exp(-dt*18));
+  this.axis+=(tiltAxis(roll,this.neutral)-this.axis)*(1-Math.exp(-dt*12));
   return this.axis;
  }
 }

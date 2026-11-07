@@ -19,9 +19,12 @@ class Mechanic {
   const visor=new THREE.Mesh(new THREE.SphereGeometry(.169,24,12,-Math.PI*.36,Math.PI*.72,Math.PI*.35,Math.PI*.26),new THREE.MeshPhysicalMaterial({color:0x98bdcc,transparent:true,opacity:.35,roughness:.12,metalness:.2,depthWrite:false}));visor.rotation.y=Math.PI;visor.scale.z=1.12;this.helmet.add(visor);this.group.add(this.helmet);
   this.gun=new THREE.Group();const motor=new THREE.Mesh(new THREE.CylinderGeometry(.065,.065,.22,12),metal);motor.rotation.x=Math.PI/2;this.gun.add(motor);const handle=new THREE.Mesh(new THREE.BoxGeometry(.07,.16,.07),rubber);handle.position.y=-.08;this.gun.add(handle);const socket=new THREE.Mesh(new THREE.CylinderGeometry(.026,.026,.12,10),metal);socket.rotation.x=Math.PI/2;socket.position.z=.16;this.gun.add(socket);this.group.add(this.gun);
   this.spare=new THREE.Group();const tire=new THREE.Mesh(new THREE.TorusGeometry(.34,.105,10,28),rubber);tire.scale.z=1.65;const rim=new THREE.Mesh(new THREE.CylinderGeometry(.245,.245,.29,20),metal);rim.rotation.x=Math.PI/2;this.spare.add(tire,rim);this.group.add(this.spare);
+  this.freezePose();
  }
+ private freezePose(){this.group.updateMatrixWorld(true);this.group.traverse(o=>{o.matrixAutoUpdate=false;o.matrixWorldAutoUpdate=false;});}
  private aim(name:string,childName:string,target:THREE.Vector3){const bone=this.bones.get(name)!,child=this.bones.get(childName)!;bone.getWorldPosition(this.a);child.getWorldPosition(this.b);this.c.copy(target);this.group.localToWorld(this.c);this.q.setFromUnitVectors(this.b.sub(this.a).normalize(),this.c.sub(this.a).normalize());bone.getWorldQuaternion(this.parentQ);this.q.multiply(this.parentQ);bone.parent!.getWorldQuaternion(this.parentQ).invert();bone.quaternion.copy(this.parentQ.multiply(this.q));bone.updateMatrixWorld(true);}
  pose(time:number,pit:PitStop,lane:PitLane){
+  this.group.traverse(o=>{o.matrixAutoUpdate=true;o.matrixWorldAutoUpdate=true;});
   const approach=crewApproach(pit),working=approach;const x=this.side*(this.role===2?3.25-approach*2.9:this.role===1?3.8-approach*1.4:3.3-approach*1.5),z=this.wheelZ+(this.role===1?.82:0);
   const yaw=lane.yaw,point=lane.box;this.group.position.set(point.x+Math.cos(yaw)*x+Math.sin(yaw)*z,.075,point.z-Math.sin(yaw)*x+Math.cos(yaw)*z);this.group.rotation.y=yaw+(this.role===2?(z<0?0:Math.PI):-this.side*Math.PI/2);
   for(const [name,bone] of this.bones)bone.quaternion.copy(this.rest.get(name)!);
@@ -40,6 +43,7 @@ class Mechanic {
   this.spare.visible=this.role===1;this.spare.position.set(.05,.46,.5);this.spare.rotation.y=Math.PI/2;
   // Keep the soles planted after the bent-knee pose; never sink characters into the apron.
   const feet=['Bip01_L_Foot','Bip01_R_Foot'].map(n=>{this.bones.get(n)!.getWorldPosition(this.a);return this.a.y;});this.group.position.y+=.12-Math.min(...feet);
+  this.freezePose();
  }
 }
 
@@ -51,5 +55,5 @@ export class PitCrew {
  }).catch(error=>{this.failed=true;console.error('Pit crew could not load',error);});}
  get loaded(){return this.members.length>0;}
  get unavailable(){return this.failed;}
- update(time:number,pit:PitStop,car:THREE.Vector3){this.group.visible=car.distanceToSquared(this.lane.box)<120**2;if(!this.group.visible||!this.loaded)return;const key=pit.phase==='service'?pit.service.toFixed(2):'idle';if(key===this.lastPose)return;this.lastPose=key;for(const m of this.members)m.pose(time,pit,this.lane);}
+ update(time:number,pit:PitStop,car:THREE.Vector3){this.group.visible=car.distanceToSquared(this.lane.box)<75**2;if(!this.group.visible||!this.loaded)return;const key=pit.phase==='service'?pit.service.toFixed(2):'idle';if(key===this.lastPose)return;this.lastPose=key;for(const m of this.members)m.pose(time,pit,this.lane);}
 }
