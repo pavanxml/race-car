@@ -17,10 +17,10 @@ export function surfaceTexture(file:string,repeatX=1,repeatY=1,color=false){
 }
 
 export function terrainHeight(track:Track,x:number,z:number,distance:number){
- if(track.id==='neon')return -.12;
- if(track.id==='coast'&&x<-190)return -1.2;
+ if(track.theme==='neon')return -.12;
+ if(track.setting==='coast'&&x<-190)return -1.2;
  const blend=THREE.MathUtils.smoothstep(distance,35,230);
- return Math.max(-.12,(Math.sin(x*.009+Math.cos(z*.007))*35+Math.cos(z*.012)*26+Math.sin(x*.025+z*.017)*12+(track.id==='canyon'?35:22))*blend)-.12;
+ return Math.max(-.12,(Math.sin(x*.009+Math.cos(z*.007))*35+Math.cos(z*.012)*26+Math.sin(x*.025+z*.017)*12+(track.theme==='canyon'?35:22))*blend)-.12;
 }
 
 /** Real outdoor radiance, prefiltered for painted bodywork and wet-road reflections. */
@@ -30,7 +30,7 @@ export class OutdoorLight {
  private target?:THREE.WebGLRenderTarget;
  private sky?:THREE.DataTexture;
  constructor(renderer:THREE.WebGLRenderer,scene:THREE.Scene,track:Track,quality:string){
-  const night=track.id==='neon';
+  const night=track.theme==='neon';
   this.ready=new Promise(resolve=>{
   new HDRLoader().load(`/materials/${night?'dusk':quality!=='high'||matchMedia('(pointer: coarse)').matches?'daylight-low':'daylight'}.hdr`,texture=>{
    if(this.disposed){texture.dispose();resolve();return;}

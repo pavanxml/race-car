@@ -1,0 +1,24 @@
+import assert from 'node:assert/strict';
+const base='http://127.0.0.1:8787';let passed=0,cookie='';
+const check=(condition,label)=>{assert(condition,label);console.log('PASS',label);passed++;};
+async function send(body,jar=true,path='championship'){const response=await fetch(`${base}/api/${path}`,{method:'POST',headers:{'Content-Type':'application/json',...(jar&&cookie?{cookie}:{})},body:JSON.stringify(body)});const set=response.headers.get('set-cookie');if(set&&jar)cookie=set.split(';')[0];return {status:response.status,data:await response.json()};}
+let r=await send({action:'load'});check(r.status===200&&r.data.career===0,'new guest starts with only round one unlocked');
+r=await send({action:'begin',event:1});check(r.status===400,'server rejects skipping to locked round two');
+r=await send({action:'create',track:'shanghai'},true,'rooms');check(r.status===400,'locked circuits cannot be selected by a room host');
+const fourth=(await send({action:'begin',event:0})).data;
+const third=(await send({action:'begin',event:0,mode:'quick',laps:1})).data;
+check(fourth.track==='melbourne'&&fourth.laps===1&&third.track==='melbourne','server supplies the correct opening circuit');
+await new Promise(resolve=>setTimeout(resolve,1500));
+const result={time:9,bestLap:9,position:4,drift:0,topSpeed:250};
+r=await send({action:'finish',id:fourth.id,result});check(r.status===200&&r.data.career===0&&!r.data.passed,'fourth place does not unlock round two');
+r=await send({action:'finish',id:third.id,result:{...result,position:3}});check(r.status===200&&r.data.career===1&&r.data.passed,'third place in Grand Prix unlocks exactly the next circuit');
+r=await send({action:'load'});check(r.data.career===1,'fresh request retrieves persisted SQLite progress');
+r=await send({action:'finish',id:third.id,result:{...result,position:1}});check(r.data.career===1,'retrying a saved result cannot skip another round');
+r=await send({action:'begin',event:1});check(r.status===200&&r.data.track==='shanghai','the next circuit is now playable');
+r=await send({action:'begin',event:2});check(r.status===400,'round three remains locked');
+r=await send({action:'create',track:'shanghai'},true,'rooms');check(r.status===200,'the same guest progress unlocks the room circuit');
+await send({action:'leave',code:r.data.room.id},true,'rooms');
+r=await send({action:'finish',id:third.id,result},false);check(r.status===400,'another browser cannot claim this guest race');
+r=await send({action:'begin',event:23});check(r.status===400,'final round remains locked');
+r=await send({action:'begin',event:.5});check(r.status===400,'fractional round indexes are rejected');
+console.log(`${passed} championship persistence checks passed.`);
