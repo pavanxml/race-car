@@ -1,0 +1,4 @@
+Microsoft Rocketbox Avatar Library, Construction_Male_06.
+Copyright (c) 2020 Microsoft. MIT license; see ../ROCKETBOX-LICENSE.txt.
+Source: https://github.com/microsoft/Microsoft-Rocketbox
+Adaptations for APEX Formula: glTF conversion, compressed textures, removed tool belt and hardhat, added racing helmets, wheel guns, spare wheels, and procedural pit-service poses.

@@ -1,10 +1,11 @@
 export type Input={throttle:boolean;brake:boolean;left:boolean;right:boolean;drift:boolean;nitro:boolean};
 export type VehicleState={x:number;z:number;yaw:number;vx:number;vz:number;steer:number;nitro:number;speed:number;slip:number;boosting:boolean};
-export type VehicleSpec={maxSpeed:number;acceleration:number;grip:number;nitroCapacity:number};
+export type VehicleSpec={steering?:number;maxSpeed:number;acceleration:number;grip:number;nitroCapacity:number};
+export function steeringAssist(yawError:number,speed:number){return Math.max(-1,Math.min(1,Math.atan2(5.5*Math.sin(yawError),10+speed*.32)/(.48/(1+speed*.042))));}
 export function stepVehicle(s:VehicleState,input:Input,spec:VehicleSpec,dt:number){
  const forwardX=-Math.sin(s.yaw),forwardZ=-Math.cos(s.yaw),rightX=Math.cos(s.yaw),rightZ=-Math.sin(s.yaw);
  let longitudinal=s.vx*forwardX+s.vz*forwardZ,lateral=s.vx*rightX+s.vz*rightZ;
- const steerTarget=(Number(input.left)-Number(input.right))*(0.48/(1+Math.abs(longitudinal)*0.042));
+ const steerTarget=(spec.steering??(Number(input.left)-Number(input.right)))*(0.48/(1+Math.abs(longitudinal)*0.042));
  s.steer+=(steerTarget-s.steer)*Math.min(1,dt*8);
  const boost=input.nitro&&input.throttle&&s.nitro>0.5&&longitudinal>3;
  const max=spec.maxSpeed*(boost?1.19:1);

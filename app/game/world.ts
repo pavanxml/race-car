@@ -1,3 +1,4 @@
+import {pitOpening} from './race-systems';
 import * as THREE from 'three';
 import {enrichCircuit} from './circuit';
 import {batchCircuit} from './optimize';
@@ -41,7 +42,7 @@ export function trackWorld(scene:THREE.Scene,track:Track,curve:THREE.CatmullRomC
  for(let i=0;i<20;i++){const t=(1-.0035*(i+1))%1,p=curve.getPointAt(t),d=curve.getTangentAt(t),slot=new THREE.Group();slot.position.set(p.x-d.z*(i%2?3:-3),.04,p.z+d.x*(i%2?3:-3));slot.rotation.y=Math.atan2(d.x,d.z);for(const x of [-1.25,1.25]){const mark=box(.085,.012,1.8,edge,x,0,0);mark.castShadow=false;slot.add(mark);}const mark=box(2.5,.012,.085,edge,0,0,-.9);mark.castShadow=false;slot.add(mark);scene.add(slot);}
  const steel=new THREE.MeshStandardMaterial({color:0xa0a7ab,metalness:.7,roughness:.45}),dummy=new THREE.Object3D(),railCount=720;
  const rails=new THREE.InstancedMesh(new THREE.BoxGeometry(.15,.18,curve.getLength()/360+.12),steel,railCount*2);let ri=0;
- for(let i=0;i<360;i++){const p=curve.getPointAt(i/360),d=curve.getTangentAt(i/360);for(const side of [-1,1])for(const y of [.38,.72]){dummy.position.set(p.x-d.z*side*10.9,y,p.z+d.x*side*10.9);dummy.rotation.set(0,Math.atan2(d.x,d.z),0);dummy.updateMatrix();rails.setMatrixAt(ri++,dummy.matrix);}}rails.receiveShadow=true;scene.add(rails);
+ for(let i=0;i<360;i++){const p=curve.getPointAt(i/360),d=curve.getTangentAt(i/360);for(const side of [-1,1])for(const y of [.38,.72]){if(side===-1&&pitOpening(i/360))continue;dummy.position.set(p.x-d.z*side*10.9,y,p.z+d.x*side*10.9);dummy.rotation.set(0,Math.atan2(d.x,d.z),0);dummy.updateMatrix();rails.setMatrixAt(ri++,dummy.matrix);}}rails.count=ri;rails.receiveShadow=true;scene.add(rails);
  let seed=1923;const rand=()=>{seed=seed*16807%2147483647;return seed/2147483647;};const samples=curve.getSpacedPoints(250);const nearest=(x:number,z:number)=>Math.sqrt(Math.min(...samples.map(p=>(p.x-x)**2+(p.z-z)**2)));
  if(night){
   const windows=cityWindows(),buildingMat=new THREE.MeshStandardMaterial({color:0x62748c,map:windows,emissiveMap:windows,emissive:0xd7e4ff,emissiveIntensity:.45,metalness:.65,roughness:.35});

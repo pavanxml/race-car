@@ -26,6 +26,6 @@ export type OwnedCar={carId:string;color:string;engine:number;handling:number;ni
 export type Profile={id:string;name:string;credits:number;xp:number;selectedCar:string;career:number;races:number;wins:number};
 export type GameData={profile:Profile;cars:OwnedCar[];history:any[];achievements:string[];leaderboard:any[]};
 export type RaceConfig={id:string;track:string;mode:'quick'|'career'|'time'|'multi';laps:number;event?:number;room?:string;startsAt?:number;grid?:number;difficulty:number};
-export type RaceResult={time:number;bestLap:number;position:number;drift:number;topSpeed:number};
+export type RaceResult={pitStops?:number;compound?:string;tireWear?:number;time:number;bestLap:number;position:number;drift:number;topSpeed:number};
 export const formatTime=(s:number)=>`${Math.floor(s/60).toString().padStart(2,'0')}:${(s%60).toFixed(2).padStart(5,'0')}`;
 export const money=(n:number)=>new Intl.NumberFormat('en-US').format(n);

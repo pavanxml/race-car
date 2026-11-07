@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import "./globals.css";
 import "./refined.css";
+import "./race.css";
 
 export const metadata: Metadata = {
   title: "APEX Formula — Grand Prix Racing",

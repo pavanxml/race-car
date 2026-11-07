@@ -34,6 +34,7 @@ function combine(group:THREE.Group){const buckets=new Map<THREE.Material,THREE.M
 export function makeFormula(car:Car,color:string,detail:'full'|'race'='full'){
  const g=new THREE.Group();
  const paint=new THREE.MeshPhysicalMaterial({color,metalness:.62,roughness:.25,clearcoat:1,clearcoatRoughness:.12});
+ paint.name='car-paint';
  const black=new THREE.MeshPhysicalMaterial({color:0x11151a,roughness:.38,metalness:.6,clearcoat:.3});
  const carbonCanvas=document.createElement('canvas');carbonCanvas.width=carbonCanvas.height=64;const cc=carbonCanvas.getContext('2d')!;cc.fillStyle='#1b1d20';cc.fillRect(0,0,64,64);for(let i=0;i<8;i++)for(let j=0;j<8;j++){cc.fillStyle=(i+j)%2?'#282b2e':'#16191c';cc.fillRect(i*8,j*8,7,7);}const carbonTexture=new THREE.CanvasTexture(carbonCanvas);carbonTexture.wrapS=carbonTexture.wrapT=THREE.RepeatWrapping;carbonTexture.repeat.set(7,7);
  const carbon=new THREE.MeshStandardMaterial({map:carbonTexture,color:0x777777,roughness:.54,metalness:.35});
@@ -68,7 +69,7 @@ export function makeFormula(car:Car,color:string,detail:'full'|'race'='full'){
    const lip=mesh(new THREE.TorusGeometry(.278,.011,8,40),metal,x*.212,0,0);lip.rotation.y=Math.PI/2;wheel.add(lip);
    for(let j=0;j<(detail==='full'?10:0);j++){const a=j/10*Math.PI*2;const spoke=box(.015,.23,.022,metal,x*.22,Math.cos(a)*.125,Math.sin(a)*.125);spoke.rotation.x=a;wheel.add(spoke);}
    const hub=mesh(new THREE.CylinderGeometry(.055,.055,.03,12),accent,x*.23,0,0);hub.rotation.z=Math.PI/2;wheel.add(hub);
-   const ring=mesh(new THREE.TorusGeometry(.36,.009,5,48),new THREE.MeshStandardMaterial({color:car.shape===2?0xf5df54:car.shape===1?0xf0f0ed:0xf8484e,roughness:.6}),x*.191,0,0);ring.rotation.y=Math.PI/2;wheel.add(ring);
+   const ring=mesh(new THREE.TorusGeometry(.36,.009,5,48),new THREE.MeshStandardMaterial({color:car.shape===2?0xf5df54:car.shape===1?0xf0f0ed:0xf8484e,roughness:.6}),x*.191,0,0);ring.material.userData.compoundRing=true;ring.rotation.y=Math.PI/2;wheel.add(ring);
    const tireText=decal('A P E X','#e5dbbd');for(const y of detail==='full'?[-.31,.31]:[]){const label=mesh(new THREE.PlaneGeometry(.35,.085),tireText,x*.204,y,0);label.rotation.y=x*Math.PI/2;if(y<0)label.rotation.z=Math.PI;wheel.add(label);}
    }
    if(detail==='race'){for(const part of [...wheel.children]){part.position.add(wheel.position);g.add(part);}}else{combine(wheel);const spin=new THREE.Group();spin.name='wheel-spin';for(const part of [...wheel.children])spin.add(part);wheel.add(spin);g.add(wheel);}
@@ -102,6 +103,6 @@ export function makeFormula(car:Car,color:string,detail:'full'|'race'='full'){
  for(const side of [-1,1]){const label=mesh(new THREE.PlaneGeometry(1.04,.17),sponsor,side*.885,.48,.33);label.rotation.y=side*Math.PI/2;g.add(label);const sideNum=mesh(new THREE.PlaneGeometry(.23,.21),num,side*.25,.76,.83);sideNum.rotation.y=side*Math.PI/2;g.add(sideNum);}
  const noseNum=mesh(new THREE.PlaneGeometry(.28,.31),num,0,.65,-1.57);noseNum.rotation.x=-Math.PI/2+.12;g.add(noseNum);const rearLabel=mesh(new THREE.PlaneGeometry(1.1,.22),wordmark,0,1.128,2.22);rearLabel.rotation.x=-Math.PI/2;g.add(rearLabel);
  const boost=mesh(new THREE.PlaneGeometry(.15,.2),new THREE.MeshBasicMaterial({color:0xff2542,transparent:true,opacity:.8,side:THREE.DoubleSide}),0,.42,2.34);boost.name='boost';boost.visible=false;g.add(boost);
- combine(g);g.add(contactShadow());g.userData.formula=true;return g;
+ combine(g);g.add(contactShadow());g.userData.formula=true;g.userData.modelId=car.id;return g;
 }
 function CARS_INDEX(id:string){return ['vortex','phantom','strada','spectre','comet','inferno'].indexOf(id);}
