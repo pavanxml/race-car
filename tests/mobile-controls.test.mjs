@@ -16,15 +16,15 @@ const edgeSpeed=(offset,steps=120)=>{
  assert.equal(car.x,offset,'paint and curbs must not push the car inward');
  return car.speed;
 };
-test('edge slowdown increases gently and costs less than 8% per second on curbs',()=>{
+test('edge slowdown increases gently and costs less than 5% per second on curbs',()=>{
  let previous=55;
  for(const offset of [8.72,8.9,9,9.2,9.6,9.8]){
   const speed=edgeSpeed(offset);
   assert.ok(speed<previous,`gradual slowdown at ${offset}`);
-  assert.ok(speed>55*.92,`no heavy curb braking at ${offset}`);
+  assert.ok(speed>55*.95,`no heavy curb braking at ${offset}`);
   previous=speed;
  }
- assert.ok(edgeSpeed(9)>55*.99,'crossing the white line costs less than 1% per second');
+ assert.ok(edgeSpeed(9)>55*.995,'crossing the white line costs less than 0.5% per second');
 });
 test('edge slowdown matches on both sides and at different frame rates',()=>{
  for(const offset of [8.9,9.4,9.8]){
