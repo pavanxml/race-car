@@ -1,0 +1,38 @@
+export type Input={throttle:boolean;brake:boolean;left:boolean;right:boolean;drift:boolean;nitro:boolean};
+export type VehicleState={x:number;z:number;yaw:number;vx:number;vz:number;steer:number;nitro:number;speed:number;slip:number;boosting:boolean};
+export type VehicleSpec={maxSpeed:number;acceleration:number;grip:number;nitroCapacity:number};
+export function stepVehicle(s:VehicleState,input:Input,spec:VehicleSpec,dt:number){
+ const forwardX=-Math.sin(s.yaw),forwardZ=-Math.cos(s.yaw),rightX=Math.cos(s.yaw),rightZ=-Math.sin(s.yaw);
+ let longitudinal=s.vx*forwardX+s.vz*forwardZ,lateral=s.vx*rightX+s.vz*rightZ;
+ const steerTarget=(Number(input.left)-Number(input.right))*(0.48/(1+Math.abs(longitudinal)*0.042));
+ s.steer+=(steerTarget-s.steer)*Math.min(1,dt*8);
+ const boost=input.nitro&&input.throttle&&s.nitro>0.5&&longitudinal>3;
+ const max=spec.maxSpeed*(boost?1.19:1);
+ let force=input.throttle?spec.acceleration*(1-Math.max(0,longitudinal)/max*.65)*(boost?1.65:1):0;
+ force-=Math.sign(longitudinal)*(0.4+longitudinal*longitudinal*.0009);
+ if(input.brake)force-=Math.sign(longitudinal)*25;
+ if(input.drift)force-=Math.sign(longitudinal)*1.1;
+ const before=longitudinal;longitudinal+=force*dt;if(!input.throttle&&before*longitudinal<0)longitudinal=0;
+ longitudinal=Math.max(0,Math.min(max,longitudinal));
+ s.yaw+=Math.tan(s.steer)*longitudinal/2.75*dt*(input.drift?1.32:1);
+ const grip=spec.grip*(1+Math.min(.8,longitudinal*longitudinal*.00015))*(input.drift?.19:1);
+ lateral*=Math.exp(-grip*dt);
+ // Preserve momentum while the chassis turns: finite tire grip creates lateral slip.
+ const newFx=-Math.sin(s.yaw),newFz=-Math.cos(s.yaw),newRx=Math.cos(s.yaw),newRz=-Math.sin(s.yaw);
+ const worldVx=forwardX*longitudinal+rightX*lateral,worldVz=forwardZ*longitudinal+rightZ*lateral;
+ const lat=worldVx*newRx+worldVz*newRz;
+ s.vx=newFx*longitudinal+newRx*lat;s.vz=newFz*longitudinal+newRz*lat;
+ s.x+=s.vx*dt;s.z+=s.vz*dt;s.speed=Math.hypot(s.vx,s.vz);s.slip=Math.abs(lat);
+ s.nitro=Math.max(0,Math.min(100,s.nitro+(boost?-24/spec.nitroCapacity:input.brake?16:!input.throttle?7:2.5)*dt));s.boosting=boost;
+}
+export class LapTracker {
+ progress=0;last=0;sector=0;lap=0;
+ update(t:number){let delta=t-this.last;if(delta<-.5)delta+=1;if(delta>.5)delta-=1;this.last=t;if(Math.abs(delta)>.06)return false;
+  if(t>.2&&t<.4&&this.sector===0)this.sector=1;
+  if(t>.45&&t<.65&&this.sector===1)this.sector=2;
+  if(t>.7&&t<.9&&this.sector===2)this.sector=3;
+  const crossed=t<.12&&this.sector===3&&delta>0;
+  if(crossed){this.lap++;this.sector=0;}
+  this.progress=this.lap+t;return crossed;
+ }
+}
