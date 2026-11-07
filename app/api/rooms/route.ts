@@ -31,10 +31,12 @@ export async function POST(req:Request){let cookie:string|null=null;try{
  const member=await db.prepare('SELECT user_id,state FROM members WHERE room_id=? AND user_id=?').bind(code,id).first<{user_id:string;state:string}>();
  if(!member)throw new Error('Room full or membership required');
  if(b.action==='leave'){
-  await db.prepare('DELETE FROM members WHERE room_id=? AND user_id=?').bind(code,id).run();
+  if(room.status==='racing')await db.prepare("UPDATE members SET state=json_set(state,'$.left',1),updated=0 WHERE room_id=? AND user_id=?").bind(code,id).run();
+  else await db.prepare('DELETE FROM members WHERE room_id=? AND user_id=?').bind(code,id).run();
   if(room.host===id&&(room.status==='waiting'||room.status==='loading'))await db.prepare("UPDATE rooms SET status='closed' WHERE id=?").bind(code).run();
   return json({left:true},200,cookie);
  }
+ if(JSON.parse(member.state).left)throw new Error('You left this race.');
  if(b.action==='start'){
   if(room.host!==id||room.status!=='waiting')throw new Error('Only the host can start a waiting room');
   const n=await db.prepare('SELECT COUNT(*) AS n FROM members WHERE room_id=? AND updated>?').bind(code,now-15000).first<{n:number}>();
@@ -51,14 +53,14 @@ export async function POST(req:Request){let cookie:string|null=null;try{
   const s=b.state;
   if(!s||![s.x,s.z,s.yaw,s.progress,s.speed].every(Number.isFinite)||Math.abs(s.x)>3000||Math.abs(s.z)>3000||s.speed<0||s.speed>160||s.progress<0||s.progress>6)throw new Error('Invalid car state');
   const previous=JSON.parse(member.state),finished=previous.finished===true||s.finished===true;const state=JSON.stringify({finishedAt:previous.finishedAt??(finished?now:null),x:s.x,z:s.z,yaw:s.yaw,progress:s.progress,speed:s.speed,vx:Number.isFinite(s.vx)?Math.max(-160,Math.min(160,s.vx)):0,vz:Number.isFinite(s.vz)?Math.max(-160,Math.min(160,s.vz)):0,ready:s.ready===true,finished});
-  await db.prepare('UPDATE members SET state=?,updated=? WHERE room_id=? AND user_id=?').bind(state,now,code,id).run();
+  await db.prepare('UPDATE members SET state=json_patch(state,?),updated=? WHERE room_id=? AND user_id=?').bind(state,now,code,id).run();
  }else await db.prepare('UPDATE members SET updated=? WHERE room_id=? AND user_id=?').bind(now,code,id).run();
  const rows=await db.prepare('SELECT user_id AS id,name,car,color,state,updated FROM members WHERE room_id=? ORDER BY user_id').bind(code).all<any>();
- const peers=rows.results.map(m=>({...m,state:JSON.parse(m.state),online:now-m.updated<15000}));
+ const peers=rows.results.map(m=>{const state=JSON.parse(m.state);return {...m,state,online:!state.left&&now-m.updated<15000};});
  if(room.status==='loading'&&peers.length>=2&&peers.every(p=>p.online&&p.state.ready)){
   await db.prepare("UPDATE rooms SET status='racing',starts_at=? WHERE id=? AND status='loading'").bind(now+4000,code).run();
   room=await db.prepare('SELECT * FROM rooms WHERE id=?').bind(code).first<any>();
  }
- const ranking=[...peers].sort((a,b)=>{const af=a.state.finishedAt,bf=b.state.finishedAt;return af&&bf?af-bf||a.id.localeCompare(b.id):af?-1:bf?1:(b.state.progress??0)-(a.state.progress??0);}).map((p,i)=>({id:p.id,name:p.name,position:i+1,finished:!!p.state.finishedAt}));
+ const ranking=[...peers].sort((a,b)=>{const af=a.state.finishedAt,bf=b.state.finishedAt;return af&&bf?af-bf||a.id.localeCompare(b.id):af?-1:bf?1:a.state.left&&!b.state.left?1:b.state.left&&!a.state.left?-1:(b.state.progress??0)-(a.state.progress??0);}).map((p,i)=>({id:p.id,name:p.name,position:i+1,finished:!!p.state.finishedAt}));
  return json({room,me:id,guest:identity.guest,serverNow:Date.now(),peers,ranking},200,cookie);
 }catch(e){return json({error:e instanceof Error?e.message:'Network request failed'},400,cookie);}}

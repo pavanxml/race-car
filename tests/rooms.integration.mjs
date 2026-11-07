@@ -31,10 +31,10 @@ r=await b.send({action:'poll',code},{origin:'https://unrelated.example'});check(
 const protectedProfile=await fetch(`${base}/api/game`,{headers:{cookie:a.cookie}});check(protectedProfile.status===401,'room guests do not gain saved profile or garage access');
 await a.send({action:'state',code,state:{...state,progress:3,finished:true}});
 r=await b.send({action:'poll',code});check(r.data.peers.find(p=>p.id===aId).state.finished,'finish state reaches the other driver');
-await b.send({action:'state',code,state:{...state,progress:3,finished:true}});
-r=await a.send({action:'poll',code});check(r.data.ranking.find(p=>p.id===aId).position===1&&r.data.ranking.find(p=>p.id===bId).position===2,'two finishers receive distinct consistent ranks');
 r=await a.send({action:'state',code,state:{...state,progress:3,finished:true}});check(r.data.ranking.find(p=>p.id===aId).position===1,'repeated finish packets preserve the first finish order');
-await a.send({action:'leave',code});r=await b.send({action:'poll',code});check(r.data.room.status==='racing'&&r.data.peers.length===1,'host finishing and leaving does not close the other driver race');
+await a.send({action:'leave',code});r=await b.send({action:'poll',code});check(r.data.room.status==='racing'&&r.data.peers.filter(p=>p.online).length===1&&r.data.peers.find(p=>p.id===aId).state.finished,'a finished driver remains in classification after leaving');
+await b.send({action:'state',code,state:{...state,progress:3,finished:true}});
+r=await b.send({action:'poll',code});check(r.data.ranking.find(p=>p.id===aId).position===1&&r.data.ranking.find(p=>p.id===bId).position===2,'friend finishing later keeps second place even after the winner leaves');
 await b.send({action:'leave',code});
 const capacityHost=driver(),guests=Array.from({length:6},driver);r=await capacityHost.send({action:'create',track:'melbourne'});const fullCode=r.data.room.id;
 for(let i=0;i<5;i++)await guests[i].send({action:'join',code:fullCode});r=await guests[5].send({action:'join',code:fullCode});check(r.status===400,'room capacity is enforced at six drivers');
