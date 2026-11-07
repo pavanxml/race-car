@@ -1,4 +1,23 @@
 import * as THREE from 'three';
 import {mergeGeometries} from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-// Static objects with identical materials share a single draw call. Dynamic cars stay separate.
-export function batchCircuit(scene:THREE.Scene){scene.updateMatrixWorld(true);const buckets=new Map<string,{material:THREE.Material;meshes:THREE.Mesh[]}>();scene.traverse(o=>{if(!(o instanceof THREE.Mesh)||o instanceof THREE.InstancedMesh||Array.isArray(o.material)||o.geometry.getAttribute('position').count>8000)return;const m=o.material as THREE.MeshStandardMaterial;if(!m.isMeshStandardMaterial||m.map||m.transparent)return;const key=[m.color.getHex(),m.metalness,m.roughness,m.emissive.getHex(),m.emissiveIntensity,m.side].join(':');const entry=buckets.get(key)??{material:m,meshes:[]};entry.meshes.push(o);buckets.set(key,entry);});for(const {material,meshes} of buckets.values()){if(meshes.length<3)continue;const copies=meshes.map(m=>{let geo=m.geometry.clone().applyMatrix4(m.matrixWorld);if(geo.index)geo=geo.toNonIndexed();for(const key of Object.keys(geo.attributes))if(!['position','normal','uv'].includes(key))geo.deleteAttribute(key);if(!geo.hasAttribute('uv'))geo.setAttribute('uv',new THREE.Float32BufferAttribute(new Float32Array(geo.getAttribute('position').count*2),2));return geo;});const geometry=mergeGeometries(copies,false);copies.forEach(g=>g.dispose());if(!geometry)continue;for(const m of meshes)m.parent?.remove(m);const combined=new THREE.Mesh(geometry,material);combined.castShadow=true;combined.receiveShadow=true;scene.add(combined);}}
+/** Spatial cells preserve camera and shadow culling while batching static objects. */
+export function batchCircuit(scene:THREE.Scene){
+ scene.updateMatrixWorld(true);const buckets=new Map<string,{material:THREE.MeshStandardMaterial;meshes:THREE.Mesh[];cast:boolean;receive:boolean}>(),position=new THREE.Vector3();
+ scene.traverse(object=>{
+  if(!(object instanceof THREE.Mesh)||object instanceof THREE.InstancedMesh||Array.isArray(object.material)||object.geometry.getAttribute('position').count>8000)return;
+  const material=object.material as THREE.MeshStandardMaterial;if(!material.isMeshStandardMaterial||material.map||material.transparent||material.vertexColors)return;
+  object.getWorldPosition(position);
+  const key=[Math.floor(position.x/100),Math.floor(position.z/100),material.color.getHex(),material.metalness,material.roughness,material.emissive.getHex(),material.emissiveIntensity,material.side,object.castShadow,object.receiveShadow].join(':');
+  const bucket=buckets.get(key)??{material,meshes:[],cast:object.castShadow,receive:object.receiveShadow};bucket.meshes.push(object);buckets.set(key,bucket);
+ });
+ const discardedGeometries=new Set<THREE.BufferGeometry>(),discardedMaterials=new Set<THREE.Material>();
+ for(const {material,meshes,cast,receive} of buckets.values()){
+  if(meshes.length<3)continue;
+  const copies=meshes.map(mesh=>{let geometry=mesh.geometry.clone().applyMatrix4(mesh.matrixWorld);if(geometry.index){const expanded=geometry.toNonIndexed();geometry.dispose();geometry=expanded;}for(const attribute of Object.keys(geometry.attributes))if(!['position','normal','uv'].includes(attribute))geometry.deleteAttribute(attribute);if(!geometry.hasAttribute('uv'))geometry.setAttribute('uv',new THREE.Float32BufferAttribute(new Float32Array(geometry.getAttribute('position').count*2),2));return geometry;});
+  const geometry=mergeGeometries(copies,false);copies.forEach(copy=>copy.dispose());if(!geometry)continue;
+  for(const mesh of meshes){mesh.parent?.remove(mesh);discardedGeometries.add(mesh.geometry);discardedMaterials.add(mesh.material as THREE.Material);}
+  geometry.computeBoundingSphere();const combined=new THREE.Mesh(geometry,material);combined.castShadow=cast;combined.receiveShadow=receive;scene.add(combined);
+ }
+ scene.traverse(object=>{if(object instanceof THREE.Mesh){discardedGeometries.delete(object.geometry);for(const material of Array.isArray(object.material)?object.material:[object.material])discardedMaterials.delete(material);}});
+ discardedGeometries.forEach(geometry=>geometry.dispose());discardedMaterials.forEach(material=>material.dispose());
+}

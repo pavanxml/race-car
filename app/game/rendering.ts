@@ -1,0 +1,103 @@
+import * as THREE from 'three';
+import {HDRLoader} from 'three/examples/jsm/loaders/HDRLoader.js';
+import type {Track} from './data';
+
+/** Each scene owns its GPU textures. Three's image cache shares only decoded source data. */
+THREE.Cache.enabled=true;
+const pendingTextures=new Set<Promise<void>>();
+export function texturesReady(){return Promise.all([...pendingTextures]);}
+export function surfaceTexture(file:string,repeatX=1,repeatY=1,color=false){
+ let complete!:()=>void;const pending=new Promise<void>(resolve=>{complete=resolve;});pendingTextures.add(pending);
+ const finish=()=>{pendingTextures.delete(pending);complete();};
+ const texture=new THREE.TextureLoader().load(`/materials/${file}`,finish,undefined,finish);
+ texture.wrapS=texture.wrapT=THREE.RepeatWrapping;
+ texture.repeat.set(repeatX,repeatY);texture.anisotropy=8;
+ if(color)texture.colorSpace=THREE.SRGBColorSpace;
+ return texture;
+}
+
+export function terrainHeight(track:Track,x:number,z:number,distance:number){
+ if(track.id==='neon')return -.12;
+ if(track.id==='coast'&&x<-190)return -1.2;
+ const blend=THREE.MathUtils.smoothstep(distance,35,230);
+ return Math.max(-.12,(Math.sin(x*.009+Math.cos(z*.007))*35+Math.cos(z*.012)*26+Math.sin(x*.025+z*.017)*12+(track.id==='canyon'?35:22))*blend)-.12;
+}
+
+/** Real outdoor radiance, prefiltered for painted bodywork and wet-road reflections. */
+export class OutdoorLight {
+ readonly ready:Promise<void>;
+ private disposed=false;
+ private target?:THREE.WebGLRenderTarget;
+ private sky?:THREE.DataTexture;
+ constructor(renderer:THREE.WebGLRenderer,scene:THREE.Scene,track:Track,quality:string){
+  const night=track.id==='neon';
+  this.ready=new Promise(resolve=>{
+  new HDRLoader().load(`/materials/${night?'dusk':quality!=='high'||matchMedia('(pointer: coarse)').matches?'daylight-low':'daylight'}.hdr`,texture=>{
+   if(this.disposed){texture.dispose();resolve();return;}
+   texture.mapping=THREE.EquirectangularReflectionMapping;
+   const pmrem=new THREE.PMREMGenerator(renderer);
+   this.target=pmrem.fromEquirectangular(texture);pmrem.dispose();this.sky=texture;
+   scene.environment=this.target.texture;scene.environmentIntensity=night?.48:.65;
+   scene.background=texture;scene.backgroundIntensity=night?.12:.8;
+   scene.backgroundBlurriness=.025;scene.backgroundRotation.y=night?1.3:2.65;
+   scene.environmentRotation.copy(scene.backgroundRotation);
+   resolve();
+  },undefined,()=>{resolve();/* Solid atmospheric sky remains available offline. */});
+  });
+ }
+ dispose(){this.disposed=true;this.target?.dispose();this.sky?.dispose();}
+}
+
+/** Recycled tire trails: two instanced stamps per event, with no new allocations per frame. */
+export class TireTrails {
+ readonly mesh:THREE.InstancedMesh;private index=0;private time=0;private dummy=new THREE.Object3D();
+ constructor(scene:THREE.Scene){
+  this.mesh=new THREE.InstancedMesh(new THREE.PlaneGeometry(.23,1.15),new THREE.MeshStandardMaterial({color:0x101214,transparent:true,opacity:.35,roughness:1,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1}),320);
+  this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);this.mesh.frustumCulled=false;
+  const hidden=new THREE.Matrix4().makeScale(0,0,0);for(let i=0;i<320;i++)this.mesh.setMatrixAt(i,hidden);scene.add(this.mesh);
+ }
+ update(x:number,z:number,yaw:number,speed:number,active:boolean,dt:number){
+  this.time+=dt;if(!active||speed<12||this.time<.035)return;this.time=0;
+  for(const side of [-1,1]){this.dummy.position.set(x+Math.cos(yaw)*side*1.03+Math.sin(yaw)*1.73,.045,z-Math.sin(yaw)*side*1.03+Math.cos(yaw)*1.73);this.dummy.rotation.set(-Math.PI/2,0,yaw);this.dummy.scale.set(1,Math.max(1,speed*.045),1);this.dummy.updateMatrix();this.mesh.setMatrixAt(this.index++%320,this.dummy.matrix);}
+  this.mesh.instanceMatrix.needsUpdate=true;
+ }
+}
+
+/** Hysteresis avoids resolution oscillation. Physics always remains at 120 Hz. */
+export class AdaptiveResolution {
+ private sum=0;private count=0;private elapsed=0;private cooldown=0;
+ fps=60;scale:number;readonly max:number;readonly min:number;
+ constructor(private renderer:THREE.WebGLRenderer,quality:string){
+  const mobile=matchMedia('(pointer: coarse)').matches;
+  this.max=Math.min(devicePixelRatio,quality==='low'?1:quality==='balanced'?1.25:mobile?1.5:1.75);
+  this.min=Math.min(this.max,quality==='low'?.65:.75);this.scale=this.max;
+  renderer.setPixelRatio(this.scale);
+ }
+ sample(delta:number){
+  if(delta<=0||delta>.5||document.hidden)return;
+  this.sum+=delta;this.count++;this.elapsed+=delta;this.cooldown-=delta;
+  if(this.elapsed<1)return;
+  const frame=this.sum/this.count;this.fps=Math.round(1/frame);
+  this.sum=0;this.count=0;this.elapsed=0;
+  if(this.cooldown>0)return;
+  let next=this.scale;
+  if(frame>1/48)next=Math.max(this.min,this.scale-.15);
+  else if(frame<1/58)next=Math.min(this.max,this.scale+.10);
+  if(Math.abs(next-this.scale)>.02){this.scale=next;this.renderer.setPixelRatio(next);this.cooldown=3;}
+ }
+ reset(){this.sum=0;this.count=0;this.elapsed=0;this.cooldown=2;}
+}
+
+/** Contact AO stays grounded even when dynamic shadows are disabled. */
+export function contactShadow(){
+ const c=document.createElement('canvas');c.width=c.height=128;
+ const ctx=c.getContext('2d')!,gradient=ctx.createRadialGradient(64,64,14,64,64,62);
+ gradient.addColorStop(0,'rgba(0,0,0,.8)');gradient.addColorStop(.55,'rgba(0,0,0,.35)');gradient.addColorStop(1,'rgba(0,0,0,0)');
+ ctx.fillStyle=gradient;ctx.fillRect(0,0,128,128);
+ const material=new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(c),transparent:true,depthWrite:false,opacity:.85,polygonOffset:true,polygonOffsetFactor:-2});
+ const group=new THREE.Group();
+ for(const [x,z,w,h] of [[0,0,2.3,5],[-1.03,-1.72,.8,1],[1.03,-1.72,.8,1],[-1.03,1.73,.85,1],[1.03,1.73,.85,1]]){
+  const plane=new THREE.Mesh(new THREE.PlaneGeometry(w,h),material);plane.rotation.x=-Math.PI/2;plane.position.set(x,.025,z);plane.renderOrder=1;group.add(plane);
+ }
+ return group;
+}

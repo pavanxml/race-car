@@ -53,16 +53,28 @@ The private deployment uses platform authentication. Keep the current sharing po
 ## Architecture
 
 - `app/ui/Apex.tsx`: responsive paddock, garage, championship, lobbies, timing board, dialogs and racing HUD.
-- `app/game/scene.ts`: renderer, showroom, track construction, cameras, AI, audio and fixed-step race loop.
+- `app/game/scene.ts`: renderer, showroom, cameras, AI, audio and fixed-step race loop.
+- `app/game/world.ts`: PBR track surface, grid markings, architecture and vegetation.
+- `app/game/rendering.ts`: outdoor HDR lighting, texture loading, adaptive resolution, contact shadows and recycled tire trails.
 - `app/game/formula.ts`: detailed Formula car geometry and liveries.
 - `app/game/circuit.ts`: terrain and circuit infrastructure.
 - `app/game/physics.ts`: independently testable vehicle dynamics and ordered-sector lap validation.
-- `app/game/optimize.ts`: material-based static geometry batching.
+- `app/game/optimize.ts`: static geometry batching by material and spatial cell, preserving frustum culling.
 - `app/game/map.ts`: circuit-consistent map path sampling.
 - `app/api/game/route.ts`: profile, garage and progression API.
 - `app/api/rooms/route.ts`: authenticated multiplayer room and state API.
 
 Three.js rendering is dynamically loaded, static geometry is batched, repeated objects are instanced, pixel density is capped, and renderer resources are disposed when views change. The showroom renders at up to 30 fps and stops rendering when its document is hidden. Gameplay rendering remains frame driven, with physics integrated at 120 Hz.
+
+## Graphics revision
+
+Formula cars now use smooth lofted bodywork and cambered multi-element wings, clear-coated paint, carbon weave, tire microtexture, rotating player wheels, an animated rear flap, and inexpensive contact shadows. Opponents omit small wheel components and use contact shadows to reduce rendering work. Tracks have photographed asphalt and terrain materials, roughness/normal maps, outdoor HDR reflections, detailed building facades, layered terrain, foliage cards, revised grid slots, and pooled braking/drift marks. Coastal and city starts were moved onto the opening straight; the circuit footprint is retained.
+
+The interface uses graphite, off-white and vermilion with self-hosted Inter, Manrope and IBM Plex Mono. Portrait chase-camera framing, HUD sizing, touch controls, reduced-motion behavior, and loading states have dedicated layouts.
+
+Graphics presets cap pixel density and control shadows and normal maps. During racing, measured frame times adjust resolution with a cooldown; shadow refresh can drop to alternate frames. Mobile and Balanced/Performance use a smaller daylight HDR. Material loading and shader preparation finish before the offline start lights begin. The optional performance display reports measured frame rate and render scale. This is an adaptive target, not a guaranteed 60 FPS on every device.
+
+Textures and HDR skies are CC0 assets from [Poly Haven](https://polyhaven.com/license). Exact source URLs and file sizes are recorded in `public/materials/credits.json`; downloads are reproducible with `node scripts/fetch-render-assets.mjs`. All runtime assets are served locally by the site. Font licenses are under `public/fonts/`; `scripts/fetch-fonts.mjs` recreates the Latin WOFF2 subsets and their local CSS.
 
 ## Validation
 

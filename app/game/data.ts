@@ -1,5 +1,5 @@
 export const CARS = [
-  {id:'vortex',name:'AF-01',brand:'AURELIA GP',class:'F1',power:1000,speed:345,accel:2.6,grip:94,price:0,color:'#c9f239',shape:0,desc:'A ground-effect challenger. Hybrid V6 power, a carbon monocoque, and an uncompromising pursuit of the perfect lap.'},
+  {id:'vortex',name:'AF-01',brand:'AURELIA GP',class:'F1',power:1000,speed:345,accel:2.6,grip:94,price:0,color:'#ef493d',shape:0,desc:'A ground-effect challenger. Hybrid V6 power, a carbon monocoque, and an uncompromising pursuit of the perfect lap.'},
   {id:'phantom',name:'NR-26',brand:'NOCTIS RACING',class:'F1',power:1025,speed:350,accel:2.5,grip:96,price:32000,color:'#a7b8d5',shape:1,desc:'A precision-engineered Formula machine. Aggressive aero and razor-sharp front-end response.'},
   {id:'strada',name:'RC-7',brand:'ROSSO CORSA',class:'F1',power:1040,speed:355,accel:2.4,grip:95,price:48000,color:'#f24b45',shape:2,desc:'Italian racing spirit. A high-revving hybrid V6 and a chassis built to attack the apex.'},
   {id:'spectre',name:'ZX-01',brand:'ZENITH WORKS',class:'F1',power:1065,speed:362,accel:2.3,grip:98,price:76000,color:'#51d8cb',shape:1,desc:'A new era of ground-effect performance. Every aero surface is engineered for the podium.'},
@@ -8,8 +8,8 @@ export const CARS = [
 ] as const;
 export type Car = typeof CARS[number];
 export const TRACKS = [
- {id:'coast',name:'Azure Bay GP',location:'MONTE CARLO · COASTAL',tag:'COASTAL GRAND PRIX',theme:'coast',length:'1.8',difficulty:'INTERMEDIATE',color:'#739da6',description:'Ocean air. Golden light. A ribbon of asphalt along the edge of the world.',points:[[0,0],[0,-220],[80,-325],[170,-350],[235,-280],[180,-200],[310,-160],[410,-200],[470,-80],[370,30],[260,40],[240,120],[100,180],[-80,110],[-100,30]],laps:3},
- {id:'neon',name:'Marina Night GP',location:'SINGAPORE · STREET',tag:'NIGHT GRAND PRIX',theme:'neon',length:'1.7',difficulty:'TECHNICAL',color:'#a488c5',description:'Thread the neon-lit streets. Own the city after dark.',points:[[0,0],[0,-240],[140,-240],[150,-360],[300,-360],[340,-220],[250,-180],[260,-60],[430,-20],[400,160],[200,160],[160,70],[40,170],[-100,130],[-130,10]],laps:3},
+ {id:'coast',name:'Azure Bay GP',location:'MONTE CARLO · COASTAL',tag:'COASTAL GRAND PRIX',theme:'coast',length:'1.8',difficulty:'INTERMEDIATE',color:'#739da6',description:'Ocean air. Golden light. A ribbon of asphalt along the edge of the world.',points:[[0,-90],[0,-220],[80,-325],[170,-350],[235,-280],[180,-200],[310,-160],[410,-200],[470,-80],[370,30],[260,40],[240,120],[100,180],[-80,110],[-100,30],[0,0]],laps:3},
+ {id:'neon',name:'Marina Night GP',location:'SINGAPORE · STREET',tag:'NIGHT GRAND PRIX',theme:'neon',length:'1.7',difficulty:'TECHNICAL',color:'#a488c5',description:'Thread the neon-lit streets. Own the city after dark.',points:[[0,-90],[0,-240],[140,-240],[150,-360],[300,-360],[340,-220],[250,-180],[260,-60],[430,-20],[400,160],[200,160],[160,70],[40,170],[-100,130],[-130,10],[0,0]],laps:3},
  {id:'canyon',name:'Sakhir Dunes GP',location:'BAHRAIN · DESERT',tag:'DESERT GRAND PRIX',theme:'canyon',length:'2.0',difficulty:'HIGH SPEED',color:'#bd8e6a',description:'Open skies and sweeping turns through ancient red rock.',points:[[0,0],[-80,-240],[60,-400],[300,-380],[430,-250],[300,-180],[420,-60],[380,30],[480,200],[230,260],[160,150],[60,170]],laps:3},
 ] as const;
 export type Track = typeof TRACKS[number];
