@@ -5,17 +5,18 @@ export type VehicleSpec={steering?:number;maxSpeed:number;acceleration:number;gr
 export const TRACK_EDGE={paint:8.7,road:9,curb:9.8,runoff:10.7,barrier:10.9,carHalfWidth:.9};
 export function applyTrackBoundary(s:VehicleState,offset:number,nx:number,nz:number,dt:number){
  const distance=Math.abs(offset);
- // Ease into a light penalty at the paint: at most 4.9% speed loss per
- // second on the outer curb before throttle, with no sudden braking step.
- if(distance<=TRACK_EDGE.paint)return;
- const edge=Math.min(1,(distance-TRACK_EDGE.paint)/(TRACK_EDGE.curb-TRACK_EDGE.paint));
- const runoff=Math.max(0,Math.min(1,(distance-TRACK_EDGE.curb)/(TRACK_EDGE.runoff-TRACK_EDGE.curb)));
- const drag=Math.exp(-(.05*edge*edge+.65*runoff*runoff)*dt);s.vx*=drag;s.vz*=drag;
+ // Start slowing when the outside of the car reaches the paint. Ramp up
+ // smoothly over the curb and runoff so riding the edge cannot sustain speed.
+ const contactDistance=distance+TRACK_EDGE.carHalfWidth;
+ if(contactDistance<=TRACK_EDGE.paint)return;
+ const edge=Math.min(1,(contactDistance-TRACK_EDGE.paint)/(TRACK_EDGE.curb-TRACK_EDGE.paint));
+ const runoff=Math.max(0,Math.min(1,(contactDistance-TRACK_EDGE.curb)/(TRACK_EDGE.runoff-TRACK_EDGE.curb)));
+ const drag=Math.exp(-(.65*edge*edge+1.35*runoff*runoff)*dt);s.vx*=drag;s.vz*=drag;
  const limit=TRACK_EDGE.barrier-TRACK_EDGE.carHalfWidth;
  if(distance>limit){
   s.x-=nx*Math.sign(offset)*(distance-limit);s.z-=nz*Math.sign(offset)*(distance-limit);
   const outward=s.vx*nx+s.vz*nz;
-  // A glancing wall contact removes outward motion, preserving speed along it.
+  // Remove outward motion while allowing the slowed car to slide along the wall.
   if(outward*offset>0){s.vx-=nx*outward;s.vz-=nz*outward;}
  }
  s.speed=Math.hypot(s.vx,s.vz);
