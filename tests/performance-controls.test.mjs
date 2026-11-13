@@ -9,19 +9,22 @@ import {freezeScenery} from '../app/game/optimize.ts';
 import {stepVehicle} from '../app/game/physics.ts';
 
 test('a short steering tap responds promptly, stays symmetric, and releases quickly',()=>{
- const left=new DriverSteering(),right=new DriverSteering();let a=0,b=0;
- for(let i=0;i<12;i++){a=left.update(1,55,DEFAULT_SENSITIVITY,1/120);b=right.update(-1,55,DEFAULT_SENSITIVITY,1/120);}
- assert.ok(a>.1&&a<.15);assert.ok(Math.abs(a+b)<1e-12);
- for(let i=0;i<36;i++)a=left.update(0,55,DEFAULT_SENSITIVITY,1/120);
- assert.ok(a<.003,'release must not leave the car turning');
+ // Include previously saved settings so returning drivers feel the improvement.
+ for(const sensitivity of [.6,.8,DEFAULT_SENSITIVITY]){
+  const left=new DriverSteering(),right=new DriverSteering();let a=0,b=0;
+  for(let i=0;i<12;i++){a=left.update(1,55,sensitivity,1/120);b=right.update(-1,55,sensitivity,1/120);}
+  assert.ok(a>.32&&a<.52,`responsive tap at sensitivity ${sensitivity}: ${a}`);assert.ok(Math.abs(a+b)<1e-12);
+  for(let i=0;i<36;i++)a=left.update(0,55,sensitivity,1/120);
+  assert.ok(a<.003,'release must not leave the car turning');
+ }
 });
 test('high-speed steering stays controlled while hairpins keep full low-speed lock',()=>{
  const slow=new DriverSteering(),fast=new DriverSteering();let a,b;
  for(let i=0;i<240;i++){a=slow.update(1,8,DEFAULT_SENSITIVITY,1/120);b=fast.update(1,55,DEFAULT_SENSITIVITY,1/120);}
- assert.ok(a>.99);assert.ok(b>.18&&b<.23);
+ assert.ok(a>.99);assert.ok(b>.47&&b<.55);
  const s={x:0,z:0,yaw:0,vx:0,vz:-55,steer:0,nitro:100,speed:55,slip:0,boosting:false};
  for(let i=0;i<120;i++)stepVehicle(s,{throttle:true,brake:false,left:true,right:false,drift:false,nitro:false},{steering:b,maxSpeed:55,acceleration:11,grip:13,nitroCapacity:1},1/120);
- assert.ok(s.yaw>.4&&s.yaw<.65,`controlled turn at 198 km/h: ${s.yaw}`);
+ assert.ok(s.yaw>1.1&&s.yaw<1.65,`controlled turn at 198 km/h: ${s.yaw}`);
 });
 test('sensitivity slider changes response and steering remains consistent across frame rates',()=>{
  const soft=new DriverSteering(),sharp=new DriverSteering();let a,b;
@@ -89,5 +92,5 @@ test('old Ultra defaults migrate once while new user settings persist',async()=>
  const chosen={version:2,quality:'high',volume:.8,stats:true,sensitivity:.45};
  assert.deepEqual(readPreferences(JSON.parse(JSON.stringify(chosen))),chosen);
  assert.equal(readPreferences({quality:'low',sensitivity:0}).quality,'low');
- assert.equal(readPreferences(null).sensitivity,.8);assert.equal(readPreferences({volume:NaN}).volume,.6);
+ assert.equal(readPreferences(null).sensitivity,1);assert.equal(readPreferences({volume:NaN}).volume,.6);
 });
