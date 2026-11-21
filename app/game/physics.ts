@@ -26,7 +26,8 @@ export function stepVehicle(s:VehicleState,input:Input,spec:VehicleSpec,dt:numbe
  const forwardX=-Math.sin(s.yaw),forwardZ=-Math.cos(s.yaw),rightX=Math.cos(s.yaw),rightZ=-Math.sin(s.yaw);
  let longitudinal=s.vx*forwardX+s.vz*forwardZ,lateral=s.vx*rightX+s.vz*rightZ;
  const steerTarget=(spec.steering??(Number(input.left)-Number(input.right)))*(0.48/(1+Math.abs(longitudinal)*0.042));
- s.steer+=(steerTarget-s.steer)*Math.min(1,dt*8);
+ // Follow short steering taps promptly, including release and direction changes.
+ s.steer+=(steerTarget-s.steer)*(1-Math.exp(-dt*16));
  const boost=input.nitro&&input.throttle&&s.nitro>0.5&&longitudinal>3;
  const max=spec.maxSpeed*(boost?1.19:1);
  let force=input.throttle?spec.acceleration*(1-Math.max(0,longitudinal)/max*.65)*(boost?1.65:1):0;

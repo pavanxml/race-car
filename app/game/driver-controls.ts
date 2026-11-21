@@ -10,9 +10,9 @@ export class DriverSteering {
   const setting=clampSensitivity(sensitivity);
   const amount=Math.max(0,(Math.abs(value)-.015)/.985);
   // Smaller tilt inputs reach useful steering angles sooner at every setting.
-  const target=Math.sign(value)*Math.min(1,amount*(1+setting*1.5));
+  const target=Math.sign(value)*Math.min(1,amount*(1+setting*2.5));
   const releasing=target===0||target*this.axis<0;
-  const rate=releasing?38:16+setting*22;
+  const rate=releasing?56:24+setting*28;
   this.axis+=(target-this.axis)*(1-Math.exp(-Math.max(0,dt)*rate));
   const highSpeed=Math.max(0,Math.min(1,(speed-12)/43));
   // Limit high-speed cornering demand instead of allowing instant, extreme yaw.
