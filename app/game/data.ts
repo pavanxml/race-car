@@ -1,10 +1,10 @@
 export const CARS = [
-  {id:'vortex',name:'AF-01',brand:'AURELIA GP',class:'F1',power:1000,speed:345,accel:2.6,grip:94,price:0,color:'#ef493d',shape:0,desc:'A ground-effect challenger. Hybrid V6 power, a carbon monocoque, and an uncompromising pursuit of the perfect lap.'},
-  {id:'phantom',name:'NR-26',brand:'NOCTIS RACING',class:'F1',power:1025,speed:350,accel:2.5,grip:96,price:32000,color:'#a7b8d5',shape:1,desc:'A precision-engineered Formula machine. Aggressive aero and razor-sharp front-end response.'},
-  {id:'strada',name:'RC-7',brand:'ROSSO CORSA',class:'F1',power:1040,speed:355,accel:2.4,grip:95,price:48000,color:'#f24b45',shape:2,desc:'Italian racing spirit. A high-revving hybrid V6 and a chassis built to attack the apex.'},
-  {id:'spectre',name:'ZX-01',brand:'ZENITH WORKS',class:'F1',power:1065,speed:362,accel:2.3,grip:98,price:76000,color:'#51d8cb',shape:1,desc:'A new era of ground-effect performance. Every aero surface is engineered for the podium.'},
-  {id:'comet',name:'FGP-22',brand:'FALKEN GP',class:'F1',power:980,speed:338,accel:2.7,grip:99,price:22000,color:'#e9e4da',shape:2,desc:'Maximum downforce. A planted chassis and exceptional mechanical grip through demanding corners.'},
-  {id:'inferno',name:'IR-09',brand:'INFERNO RACING',class:'F1',power:1080,speed:368,accel:2.3,grip:97,price:110000,color:'#f69838',shape:0,desc:'Our ultimate Grand Prix challenger. Peak hybrid output with a low-drag aerodynamic package.'},
+  {id:'vortex',name:'AF-01',brand:'AURELIA GP',class:'F1',power:1000,speed:345,accel:2.6,grip:94,price:0,color:'#d91c30',shape:0,desc:'A ground-effect challenger. Hybrid V6 power, a carbon monocoque, and an uncompromising pursuit of the perfect lap.'},
+  {id:'phantom',name:'NR-26',brand:'NOCTIS RACING',class:'F1',power:1025,speed:350,accel:2.5,grip:96,price:32000,color:'#314e7a',shape:1,desc:'A precision-engineered Formula machine. Aggressive aero and razor-sharp front-end response.'},
+  {id:'strada',name:'RC-7',brand:'ROSSO CORSA',class:'F1',power:1040,speed:355,accel:2.4,grip:95,price:48000,color:'#ba1027',shape:2,desc:'Italian racing spirit. A high-revving hybrid V6 and a chassis built to attack the apex.'},
+  {id:'spectre',name:'ZX-01',brand:'ZENITH WORKS',class:'F1',power:1065,speed:362,accel:2.3,grip:98,price:76000,color:'#08a58f',shape:1,desc:'A new era of ground-effect performance. Every aero surface is engineered for the podium.'},
+  {id:'comet',name:'FGP-22',brand:'FALKEN GP',class:'F1',power:980,speed:338,accel:2.7,grip:99,price:22000,color:'#e4e8ec',shape:2,desc:'Maximum downforce. A planted chassis and exceptional mechanical grip through demanding corners.'},
+  {id:'inferno',name:'IR-09',brand:'INFERNO RACING',class:'F1',power:1080,speed:368,accel:2.3,grip:97,price:110000,color:'#f07819',shape:0,desc:'Our ultimate Grand Prix challenger. Peak hybrid output with a low-drag aerodynamic package.'},
 ] as const;
 export type Car = typeof CARS[number];
 // Original, condensed game layouts inspired by Grand Prix destinations.

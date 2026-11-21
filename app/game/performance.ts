@@ -24,7 +24,7 @@ export class FrameBudget {
    this.recovery=0;if(frame>1/42)this.constrained=true;
   }else if(frame<1/57){
    this.recovery+=elapsed;
-   if(this.recovery>=6){this.scale=Math.min(this.max,this.scale+.05);this.constrained=false;this.recovery=0;}
+   if(this.recovery>=3){this.scale=Math.min(this.max,this.scale+.1);this.constrained=false;this.recovery=0;}
   }else this.recovery=0;
  }
  reset(){this.sum=0;this.count=0;this.recovery=0;}

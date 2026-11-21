@@ -1,5 +1,5 @@
 export type Input={throttle:boolean;brake:boolean;left:boolean;right:boolean;drift:boolean;nitro:boolean};
-export type VehicleState={x:number;z:number;yaw:number;vx:number;vz:number;steer:number;nitro:number;speed:number;slip:number;boosting:boolean};
+export type VehicleState={x:number;z:number;yaw:number;vx:number;vz:number;steer:number;nitro:number;speed:number;slip:number;boosting:boolean;reverseHold?:number;reversing?:boolean};
 export type VehicleSpec={steering?:number;maxSpeed:number;acceleration:number;grip:number;nitroCapacity:number};
 // Match the rendered road, curbs, runoff and safety rail (metres from centre).
 export const TRACK_EDGE={paint:8.7,road:9,curb:9.8,runoff:10.7,barrier:10.9,carHalfWidth:.9};
@@ -31,18 +31,25 @@ export function stepVehicle(s:VehicleState,input:Input,spec:VehicleSpec,dt:numbe
  const max=spec.maxSpeed*(boost?1.19:1);
  let force=input.throttle?spec.acceleration*(1-Math.max(0,longitudinal)/max*.65)*(boost?1.65:1):0;
  force-=Math.sign(longitudinal)*(0.4+longitudinal*longitudinal*.0009);
- if(input.brake)force-=Math.sign(longitudinal)*25;
+ s.reverseHold=input.brake&&!input.throttle&&longitudinal<.5?(s.reverseHold??0)+dt:0;
+ const reversing=input.brake&&!input.throttle&&(s.reverseHold??0)>.4;
+ if(input.brake)force+=reversing?-spec.acceleration*.55:-Math.sign(longitudinal)*25;
  if(input.drift)force-=Math.sign(longitudinal)*1.1;
- const before=longitudinal;longitudinal+=force*dt;if(!input.throttle&&before*longitudinal<0)longitudinal=0;
- longitudinal=Math.max(0,Math.min(max,longitudinal));
- s.yaw+=Math.tan(s.steer)*longitudinal/2.75*dt*(input.drift?1.32:1);
+ const before=longitudinal;longitudinal+=force*dt;if(!input.throttle&&!reversing&&before*longitudinal<0)longitudinal=0;
+ longitudinal=Math.max(-8,Math.min(max,longitudinal));s.reversing=longitudinal<-.15;
+ // Tire load and downforce limit cornering while leaving the controls responsive.
+ const yawDemand=Math.tan(s.steer)*longitudinal/2.75*(input.drift?1.15:1);
+ const lateralCapacity=(18+Math.min(28,longitudinal*longitudinal*.009))*Math.min(1.15,spec.grip/13);
+ const yawLimit=lateralCapacity/Math.max(5,Math.abs(longitudinal));
+ s.yaw+=Math.max(-yawLimit,Math.min(yawLimit,yawDemand))*dt;
  const grip=spec.grip*(1+Math.min(.8,longitudinal*longitudinal*.00015))*(input.drift?.19:1);
  lateral*=Math.exp(-grip*dt);
  // Preserve momentum while the chassis turns: finite tire grip creates lateral slip.
  const newFx=-Math.sin(s.yaw),newFz=-Math.cos(s.yaw),newRx=Math.cos(s.yaw),newRz=-Math.sin(s.yaw);
  const worldVx=forwardX*longitudinal+rightX*lateral,worldVz=forwardZ*longitudinal+rightZ*lateral;
  const lat=worldVx*newRx+worldVz*newRz;
- s.vx=newFx*longitudinal+newRx*lat;s.vz=newFz*longitudinal+newRz*lat;
+ const forward=worldVx*newFx+worldVz*newFz;
+ s.vx=newFx*forward+newRx*lat;s.vz=newFz*forward+newRz*lat;
  s.x+=s.vx*dt;s.z+=s.vz*dt;s.speed=Math.hypot(s.vx,s.vz);s.slip=Math.abs(lat);
  s.nitro=Math.max(0,Math.min(100,s.nitro+(boost?-24/spec.nitroCapacity:input.brake?16:!input.throttle?7:2.5)*dt));s.boosting=boost;
 }

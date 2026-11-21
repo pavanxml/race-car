@@ -16,6 +16,20 @@ test('tire wear is independent of simulation frequency and cannot grow at rest',
 test('pit service needs a request and only enters at the lane entrance',()=>{
  const pit=new PitStop();assert.equal(pit.enter(.02,90),false);pit.request();assert.equal(pit.enter(.6,90),false);assert.equal(pit.enter(.02,90),true);assert.ok(pit.speed<=PIT_LIMIT);pit.request();assert.equal(pit.requested,true);
 });
+test('hard wheel impacts cause a persistent puncture and worn tires fail only while moving',()=>{
+ const tires=new TireSet(),grip=tires.grip;tires.impact(2,1);assert.equal(tires.punctures,4);assert.ok(tires.grip<grip*.5);
+ tires.impact(0,1);assert.equal(tires.punctures,4,'one contact cannot damage every wheel in a frame');
+ tires.step(1,0,false,2,1,2400);assert.equal(tires.punctures,4,'lifting off does not repair the tire');
+ tires.fit('hard');assert.equal(tires.punctures,0);assert.equal(tires.wear,0);
+ tires.wear=1;tires.step(0,0,false,0,10,2400);assert.equal(tires.punctures,0);
+ tires.step(1,0,false,15,.1,2400);assert.equal(tires.punctures,2,'exhausted rear tire fails under driving load');
+});
+test('punctured tires are replaced during the wheel fitting phase, not on pit request',()=>{
+ const tires=new TireSet(),pit=new PitStop();tires.impact(0,1);pit.request();pit.next='medium';pit.enter(.02,10);
+ pit.phase='service';pit.step(2.5,270,tires);assert.equal(tires.punctures,1);assert.equal(pit.speed,0);
+ pit.step(.1,270,tires);assert.equal(tires.punctures,0);assert.equal(tires.compound,'medium');assert.equal(tires.wear,0);
+ pit.step(1,270,tires);assert.equal(pit.phase,'exit');assert.equal(pit.stops,1);
+});
 for(const hz of [60,120])test(`pit stop at ${hz} Hz stops, fits selected tires, and rejoins once`,()=>{
  const pit=new PitStop(),tires=new TireSet();tires.wear=.8;pit.next='hard';pit.request();pit.enter(.02,70);let stopped=0,changed=false,lastU=0;
  for(let i=0;i<60*hz&&pit.active;i++){

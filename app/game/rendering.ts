@@ -8,6 +8,14 @@ export function deviceProfile():DeviceProfile{return {mobile:matchMedia('(pointe
 THREE.Cache.enabled=true;
 const pendingTextures=new Set<Promise<void>>();
 export function texturesReady(){return Promise.all([...pendingTextures]);}
+/** Dense sealed circuit asphalt rather than oversized public-road cracks. */
+export function circuitAsphalt(){
+ const canvas=document.createElement('canvas');canvas.width=canvas.height=1024;
+ const context=canvas.getContext('2d')!,pixels=context.createImageData(1024,1024);let seed=83;
+ for(let i=0;i<pixels.data.length;i+=4){seed=seed*16807%2147483647;const grain=seed/2147483647;const v=grain>.97?110:68+grain*24;pixels.data[i]=v;pixels.data[i+1]=v+2;pixels.data[i+2]=v+3;pixels.data[i+3]=255;}
+ context.putImageData(pixels,0,0);
+ const texture=new THREE.CanvasTexture(canvas);texture.colorSpace=THREE.SRGBColorSpace;texture.wrapS=texture.wrapT=THREE.RepeatWrapping;texture.anisotropy=8;return texture;
+}
 export function surfaceTexture(file:string,repeatX=1,repeatY=1,color=false){
  let complete!:()=>void;const pending=new Promise<void>(resolve=>{complete=resolve;});pendingTextures.add(pending);
  const finish=()=>{pendingTextures.delete(pending);complete();};
@@ -22,7 +30,8 @@ export function terrainHeight(track:Track,x:number,z:number,distance:number){
  if(track.theme==='neon')return -.12;
  if(track.setting==='coast'&&x<-190)return -1.2;
  const blend=THREE.MathUtils.smoothstep(distance,35,230);
- return Math.max(-.12,(Math.sin(x*.009+Math.cos(z*.007))*35+Math.cos(z*.012)*26+Math.sin(x*.025+z*.017)*12+(track.theme==='canyon'?35:22))*blend)-.12;
+ const relief=track.setting==='park'?.16:track.setting==='city'?.08:track.setting==='forest'?.55:1;
+ return Math.max(-.12,(Math.sin(x*.009+Math.cos(z*.007))*35+Math.cos(z*.012)*26+Math.sin(x*.025+z*.017)*12+(track.theme==='canyon'?35:22))*blend*relief)-.12;
 }
 
 /** Real outdoor radiance, prefiltered for painted bodywork and wet-road reflections. */
@@ -39,8 +48,8 @@ export class OutdoorLight {
    texture.mapping=THREE.EquirectangularReflectionMapping;
    const pmrem=new THREE.PMREMGenerator(renderer);
    this.target=pmrem.fromEquirectangular(texture);pmrem.dispose();this.sky=texture;
-   scene.environment=this.target.texture;scene.environmentIntensity=night?.48:.65;
-   scene.background=texture;scene.backgroundIntensity=night?.12:.8;
+   scene.environment=this.target.texture;scene.environmentIntensity=night?.65:.45;
+   scene.background=texture;scene.backgroundIntensity=night?.16:.9;
    scene.backgroundBlurriness=.025;scene.backgroundRotation.y=night?1.3:2.65;
    scene.environmentRotation.copy(scene.backgroundRotation);
    resolve();

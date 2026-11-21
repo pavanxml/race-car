@@ -2,7 +2,7 @@ import {pitOpening} from './race-systems';
 import * as THREE from 'three';
 import {enrichCircuit} from './circuit';
 import {batchCircuit} from './optimize';
-import {surfaceTexture,terrainHeight} from './rendering';
+import {surfaceTexture,terrainHeight,circuitAsphalt} from './rendering';
 import type {Track} from './data';
 
 function box(w:number,h:number,d:number,m:THREE.Material,x=0,y=0,z=0){const mesh=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);mesh.position.set(x,y,z);mesh.castShadow=true;mesh.receiveShadow=true;return mesh;}
@@ -26,12 +26,12 @@ function cityWindows(){const c=document.createElement('canvas');c.width=128;c.he
 export function trackWorld(scene:THREE.Scene,track:Track,curve:THREE.CatmullRomCurve3,quality:string){
  const night=track.theme==='neon',desert=track.theme==='canyon',sky=night?0x162035:desert?0xd1b393:0xb7c8ce;
  scene.background=new THREE.Color(sky);scene.fog=new THREE.Fog(sky,night?150:260,night?1000:1700);
- scene.add(new THREE.HemisphereLight(night?0x9db8e0:0xdce9ff,desert?0xa08869:0x59614c,night?.55:.65));
- const sun=new THREE.DirectionalLight(night?0xd9e6ff:0xffe1b5,night?1.6:2.0);sun.position.set(-120,160,-100);sun.castShadow=quality!=='low';
- sun.shadow.mapSize.set(quality==='high'?2048:1024,quality==='high'?2048:1024);
+ scene.add(new THREE.HemisphereLight(night?0x9db8e0:0xdce9ff,desert?0xa08869:0x59614c,night?.65:.35));
+ const sun=new THREE.DirectionalLight(night?0xd9e6ff:0xffe1b5,night?1.9:2.2);sun.position.set(-120,160,-100);sun.castShadow=quality!=='low';
+ sun.shadow.mapSize.set(quality==='low'?1024:2048,quality==='low'?1024:2048);
  Object.assign(sun.shadow.camera,{left:-52,right:52,top:52,bottom:-52,near:20,far:420});sun.shadow.bias=-.00015;sun.shadow.normalBias=.035;sun.shadow.radius=2;scene.add(sun,sun.target);
  const ground=new THREE.Mesh(new THREE.PlaneGeometry(5000,5000),new THREE.MeshStandardMaterial({map:night?surfaceTexture('asphalt-color.webp',650,650,true):null,color:night?0x414951:desert?0xab9676:0x65735b,roughness:1}));ground.rotation.x=-Math.PI/2;ground.position.y=-1.4;ground.receiveShadow=true;scene.add(ground);
- const road=new THREE.MeshStandardMaterial({map:surfaceTexture('asphalt-color.webp',1,1,true),normalMap:quality==='low'?null:surfaceTexture('asphalt-normal.webp'),normalScale:new THREE.Vector2(.42,.42),roughnessMap:surfaceTexture('asphalt-rough.webp'),roughness:night?.42:.92,color:night?0xaab6c5:0x9a9c9e,metalness:night?.16:.02,side:THREE.DoubleSide});scene.add(ribbon(curve,-9,9,.015,road));
+ const road=new THREE.MeshStandardMaterial({map:circuitAsphalt(),normalMap:quality==='low'?null:surfaceTexture('asphalt-normal.webp'),normalScale:new THREE.Vector2(.12,.12),roughness:night?.7:.91,color:night?0x929ba7:0xd4d5d3,metalness:.02,side:THREE.DoubleSide});scene.add(ribbon(curve,-9,9,.015,road));
  // Rubber deposits follow the racing surface, without road-style centre markings.
  const c=document.createElement('canvas');c.width=256;c.height=512;const ctx=c.getContext('2d')!;const grad=ctx.createLinearGradient(0,0,256,0);grad.addColorStop(0,'#0000');grad.addColorStop(.35,'#0003');grad.addColorStop(.65,'#0004');grad.addColorStop(1,'#0000');ctx.fillStyle=grad;ctx.fillRect(0,0,256,512);for(let i=0;i<200;i++){ctx.fillStyle=`rgba(0,0,0,${(i%5+1)*.025})`;ctx.fillRect((i*53)%256,(i*79)%512,1+(i%3),15+(i%61));}
  const rubber=new THREE.CanvasTexture(c);rubber.wrapS=rubber.wrapT=THREE.RepeatWrapping;rubber.repeat.set(1.3,.12);scene.add(ribbon(curve,-3.2,3.2,.025,new THREE.MeshStandardMaterial({map:rubber,transparent:true,depthWrite:false,roughness:.92,side:THREE.DoubleSide})));
@@ -40,7 +40,7 @@ export function trackWorld(scene:THREE.Scene,track:Track,curve:THREE.CatmullRomC
  const runoff=new THREE.MeshStandardMaterial({color:desert?0xaf9b77:night?0x1d6572:0x487c70,roughness:.95,side:THREE.DoubleSide});scene.add(ribbon(curve,-10.7,-9.8,.013,runoff),ribbon(curve,9.8,10.7,.013,runoff));
  // Staggered grid slots, timing line and pit-lane separation.
  for(let i=0;i<20;i++){const t=(1-.0035*(i+1))%1,p=curve.getPointAt(t),d=curve.getTangentAt(t),slot=new THREE.Group();slot.position.set(p.x-d.z*(i%2?3:-3),.04,p.z+d.x*(i%2?3:-3));slot.rotation.y=Math.atan2(d.x,d.z);for(const x of [-1.25,1.25]){const mark=box(.085,.012,1.8,edge,x,0,0);mark.castShadow=false;slot.add(mark);}const mark=box(2.5,.012,.085,edge,0,0,-.9);mark.castShadow=false;slot.add(mark);scene.add(slot);}
- const steel=new THREE.MeshStandardMaterial({color:0xa0a7ab,metalness:.7,roughness:.45}),dummy=new THREE.Object3D(),railCount=720;
+ const steel=new THREE.MeshStandardMaterial({color:0x78858b,metalness:.55,roughness:.6}),dummy=new THREE.Object3D(),railCount=720;
  const rails=new THREE.InstancedMesh(new THREE.BoxGeometry(.15,.18,curve.getLength()/360+.12),steel,railCount*2);let ri=0;
  for(let i=0;i<360;i++){const p=curve.getPointAt(i/360),d=curve.getTangentAt(i/360);for(const side of [-1,1])for(const y of [.38,.72]){if(side===-1&&pitOpening(i/360))continue;dummy.position.set(p.x-d.z*side*10.9,y,p.z+d.x*side*10.9);dummy.rotation.set(0,Math.atan2(d.x,d.z),0);dummy.updateMatrix();rails.setMatrixAt(ri++,dummy.matrix);}}rails.count=ri;rails.receiveShadow=true;scene.add(rails);
  let seed=1923;const rand=()=>{seed=seed*16807%2147483647;return seed/2147483647;};const samples=curve.getSpacedPoints(250);const nearest=(x:number,z:number)=>Math.sqrt(Math.min(...samples.map(p=>(p.x-x)**2+(p.z-z)**2)));

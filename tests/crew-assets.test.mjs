@@ -23,7 +23,18 @@ test('production crew asset can be cloned and posed without missing joints or in
   for(const side of [-1,1])for(const role of [0,1,2]){
    const person=new Mechanic(asset.scene,side,-1.72,role);
    pit.phase='entry';person.pose(1,pit,lane);assert.ok(Math.abs(person.group.position.x)>3,'arrival path stays clear');assert.equal(crewApproach(pit),0);
-   for(const service of [0,.3,.7,1.5,2.7,3.5]){pit.phase='service';pit.service=service;person.pose(2,pit,lane);person.group.updateMatrixWorld(true);let meshes=0;person.group.traverse(o=>{if(o.isMesh&&o.visible){meshes++;assert.ok(o.matrixWorld.elements.every(Number.isFinite));if(o.isSkinnedMesh){o.skeleton.update();assert.ok([...o.skeleton.boneMatrices].every(Number.isFinite));}}});assert.ok(meshes>=4);assert.ok(person.group.position.y>-.5&&person.group.position.y<.6);}
+   let suit;person.model.traverse(mesh=>{if(!suit&&mesh.isSkinnedMesh&&mesh.material.name==='m105_body')suit=mesh;});
+   const footBones=new Set(suit.skeleton.bones.flatMap((bone,index)=>/_(Foot|Toe)/.test(bone.name)?[index]:[])),bootVertices=[];
+   const indices=suit.geometry.attributes.skinIndex,weights=suit.geometry.attributes.skinWeight;
+   for(let i=0;i<indices.count;i++){let weight=0;for(let c=0;c<4;c++)if(footBones.has(indices.getComponent(i,c)))weight+=weights.getComponent(i,c);if(weight>.8)bootVertices.push(i);}
+   assert.ok(bootVertices.length>100,'check the real boot skin, not only joint positions');
+   for(const service of [0,.3,.7,1.5,2.7,3.5]){
+    pit.phase='service';pit.service=service;person.pose(2,pit,lane);person.group.updateMatrixWorld(true);let meshes=0;person.group.traverse(o=>{if(o.isMesh&&o.visible){meshes++;assert.ok(o.matrixWorld.elements.every(Number.isFinite));if(o.isSkinnedMesh){o.skeleton.update();assert.ok([...o.skeleton.boneMatrices].every(Number.isFinite));}}});assert.ok(meshes>=4);
+    assert.ok(Math.abs(person.group.position.y-.095)<.001,'ground height never compensates for a broken leg pose');
+    for(const foot of ['L','R']){const ankle=person.bones.get(`Bip01_${foot}_Foot`).getWorldPosition(new THREE.Vector3());assert.ok(ankle.y>.19&&ankle.y<.205,'both ankles stay at their grounded height');}
+    let sole=Infinity;for(const index of bootVertices){const vertex=new THREE.Vector3().fromBufferAttribute(suit.geometry.attributes.position,index);suit.applyBoneTransform(index,vertex);vertex.applyMatrix4(suit.matrixWorld);sole=Math.min(sole,vertex.y);}assert.ok(sole>.075&&sole<.115,`boot soles contact the apron at service ${service}: ${sole}`);
+    if(role===0&&crewApproach(pit)>.99){const knee=person.bones.get('Bip01_R_Calf').getWorldPosition(new THREE.Vector3());assert.ok(knee.y>.16&&knee.y<.23,`wheel-gun mechanic kneels instead of sitting in midair: ${knee.y}`);}
+   }
    assert.equal(crewApproach(pit),0,'crew steps back before release');
   }
  }finally{THREE.TextureLoader.prototype.load=original;}

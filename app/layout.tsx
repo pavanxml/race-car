@@ -2,10 +2,11 @@ import type { Metadata } from "next";
 import "./globals.css";
 import "./refined.css";
 import "./race.css";
+import "./race-polish.css";
 
 export const metadata: Metadata = {
   title: "APEX Formula — Grand Prix Racing",
-  description: "Lights out. All in. Six Formula challengers, three Grand Prix venues, and a championship to win.",
+  description: "Lights out. All in. Twenty-car grids, 24 Grand Prix destinations, and a championship to win.",
   icons: {
     icon: "/favicon.svg",
     shortcut: "/favicon.svg",

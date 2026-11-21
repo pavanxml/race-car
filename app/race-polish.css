@@ -1,0 +1,105 @@
+/* Race telemetry stays at the edges, leaving the road and car unobstructed. */
+.race-screen { font-variant-numeric: tabular-nums; }
+.race-screen .race-shade { background:linear-gradient(180deg,#080d1838,transparent 20%,transparent 80%,#080d1840); }
+.race-screen .race-top { top:18px;left:24px;right:24px;padding-bottom:12px;border:0;background:none; }
+.race-screen .race-brand { font-size:28px; }
+.race-screen .race-brand>span { font-size:10px;letter-spacing:2px; }
+.race-screen .race-location>span { font-size:12px;letter-spacing:1px; }
+.race-screen .race-location strong { font-size:20px; }
+.race-screen .race-actions button { width:40px;height:40px;border-radius:4px;background:#111820c7; }
+.race-screen .camera-mode-label { top:27px;left:50%;font:500 13px var(--mono);text-transform:uppercase;letter-spacing:1px;background:#0e151bb5;padding:8px 13px;border:1px solid #ffffff25;border-radius:4px;opacity:1; }
+.camera-mode-label kbd { font:11px var(--mono);border:1px solid #ffffff45;margin-left:12px;padding:2px 4px;border-radius:2px; }
+.race-screen .race-position { top:96px;left:24px;background:#0d141bd9;padding:10px 16px;border-radius:3px; }
+.race-screen .race-position>span { font-size:12px;letter-spacing:1px; }
+.race-screen .race-position>strong { font-size:42px; }
+.race-screen .race-times { top:100px;right:24px;gap:18px; }
+.race-screen .race-times span { font-size:12px; }
+.race-screen .race-times strong { font-size:22px; }
+.race-screen .race-times>div { padding:9px 13px;background:#0d141bc9;border:0;border-left:2px solid #ffffff40;border-radius:2px; }
+.race-screen .race-standings { top:208px;left:24px;width:190px;max-height:175px;overflow:auto;scrollbar-width:thin; }
+.race-screen .race-standings>div { font-size:13px;padding:7px 10px;background:#0d141bc7;backdrop-filter:none; }
+.race-screen .race-standings small { font-size:11px; }
+.race-screen .race-speed { bottom:43px;right:24px;width:245px;border-radius:4px;padding:14px 18px;background:#0d141be6;border:1px solid #ffffff24;box-shadow:none; }
+.race-screen .speed-digits>strong { font:600 66px/1.15 var(--heading);letter-spacing:-2px; }
+.race-screen .gear { height:46px;width:38px;font:600 30px/46px var(--mono);background:#eef3ef;color:#111820;border-radius:3px; }
+.race-screen .speed-unit { font-size:12px; }
+.race-screen .ers-label { font-size:12px;letter-spacing:.4px; }
+.race-screen .ers-label b { font-size:12px; }
+.race-screen .speed-caption { font-size:11px;letter-spacing:.4px;margin-top:9px; }
+.race-screen .rpm-bars { height:6px;margin-bottom:7px; }
+.race-screen .rpm-bars i.lit { background:#84c98d; }
+.race-screen .rpm-bars i.lit:nth-child(n+11) { background:#eecc79; }
+.race-screen .rpm-bars i.lit:nth-child(n+15) { background:#f46b60; }
+.race-screen .rpm-bars i.lit:nth-child(n+18) { background:#a3c9ff; }
+.pedal-inputs { display:flex;gap:7px;margin-top:9px; }
+.pedal-inputs span { flex:1;font:10px var(--mono);color:#87929a;border-bottom:3px solid #ffffff15;padding-bottom:4px; }
+.pedal-inputs .active.brake { color:#ffa394;border-color:#ed6c5c; }
+.pedal-inputs .active.throttle { color:#b5e8bb;border-color:#84c98d; }
+.race-screen .race-minimap { left:24px;bottom:43px;width:155px;height:143px;border:0;border-radius:4px;background:#0d141bad; }
+.race-screen .race-minimap>span { font-size:10px;letter-spacing:.3px; }
+.race-screen .race-strategy { left:24px;bottom:204px;top:auto; }
+.race-screen .tire-chip { border-radius:3px; }
+.race-screen .tire-chip small { font-size:10px; }
+.race-screen .pit-request { font-size:12px; }
+.race-screen .race-help { font:11px var(--mono);bottom:15px; }
+.race-screen .sector-timing { display:none; }
+.race-screen .speed-effects { display:none; }
+.camera-selector { display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:5px 0 22px; }
+.camera-selector button { padding:11px 4px;border-radius:4px;border:1px solid #ffffff25;background:#ffffff07;font-size:13px;color:white;cursor:pointer; }
+.camera-selector button[aria-pressed=true] { background:#b93930;border-color:#f57b70; }
+.online-grid-layout { display:grid;grid-template-columns:minmax(0,1.15fr) minmax(360px,1fr);gap:24px;align-items:start; }
+.online-car-stage { min-height:540px;height:calc(100vh - 215px);max-height:800px;position:sticky;top:100px;overflow:hidden;border:1px solid #ffffff16;border-radius:12px;background:#171d24; }
+.online-car-stage .car-scene { position:absolute;inset:15% 0 4%;width:100%;height:81%; }
+.online-stage-copy { position:absolute;top:30px;left:28px;right:20px;z-index:2;pointer-events:none; }
+.online-stage-copy h2 { font-size:32px;letter-spacing:-1px;margin:8px 0; }
+.online-stage-copy p { font-size:14px;color:#acb7c2; }
+.online-stage-caption { position:absolute;bottom:25px;left:28px;display:flex;flex-direction:column;gap:7px;pointer-events:none; }
+.online-stage-caption span { font-size:13px;letter-spacing:1px;color:#c5d0da; }
+.online-stage-caption strong { font-size:36px; }
+.online-stage-caption small { font-size:12px;color:#98a8b6; }
+.online-room { padding:27px;border-radius:12px; }
+.online-room h2 { font-size:30px;margin:8px 0 12px; }
+.online-room p { font-size:14px;line-height:1.6;color:#acb9c6; }
+.online-room label { display:flex;flex-direction:column;gap:8px;font-size:12px;letter-spacing:.7px;margin:18px 0; }
+.online-room input,.online-room select { min-height:44px;width:100%;padding:10px 12px;font-size:14px;border:1px solid #ffffff25;background:#0e141b;border-radius:5px; }
+.online-room .primary-button,.online-room .secondary-button { min-height:46px;font-size:13px;margin-top:9px; }
+.online-fields { display:grid;grid-template-columns:minmax(0,1fr) 85px;gap:12px; }
+.online-livery { display:flex;gap:14px;margin:0 0 12px; }
+.online-livery button { width:29px;height:29px;border-radius:50%;border:1px solid #ffffff40;display:grid;place-items:center;color:white;cursor:pointer; }
+.online-livery button[aria-pressed=true] { outline:2px solid white;outline-offset:3px; }
+.room-heading { display:flex;align-items:center;justify-content:space-between;gap:10px; }
+.room-heading .room-code { font:600 34px var(--mono);letter-spacing:3px;margin:8px 0 0; }
+.room-heading .secondary-button { padding:8px 12px;font-size:11px;white-space:nowrap; }
+.grid-summary { display:flex;justify-content:space-between;gap:10px;border-block:1px solid #ffffff15;margin:22px 0 14px;padding:12px 0;font-size:13px; }
+.grid-summary span { color:#a6b3be; }
+.driver-grid { display:flex;flex-direction:column;gap:7px;max-height:420px;overflow:auto; }
+.driver-seat { display:flex;align-items:center;gap:10px;padding:12px 10px;background:#ffffff04;border:1px solid #ffffff10;border-radius:5px; }
+.driver-seat.is-you { background:#ef493d0d;border-color:#ef493d55; }
+.seat-number { font:12px var(--mono);color:#8c9aa7; }
+.driver-helmet { position:relative;width:36px;height:38px;border-radius:45% 45% 25% 25%;background:linear-gradient(110deg,#ffffff35,transparent),var(--driver-color);border-bottom:6px solid #dce4e6;flex-shrink:0; }
+.driver-helmet i { position:absolute;left:3px;right:3px;top:13px;height:11px;border-radius:35% 35% 45% 45%;background:linear-gradient(#526c7b,#101a23); }
+.driver-seat-name { min-width:0;flex:1; }
+.driver-seat-name strong { display:block;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap; }
+.driver-seat-name small { display:block;color:#9cabb8;font-size:10px;margin-top:4px; }
+.driver-readiness { font:10px var(--mono);color:#a6b3bf; }
+.driver-readiness.ready { color:#9bdba7; }
+.driver-seat.empty { min-height:50px;border-style:dashed;color:#7c8b98;background:none;font-size:13px; }
+.driver-seat.empty small { margin-left:auto;font-size:12px; }
+.online-room .lobby-instruction { margin:10px 0;font-size:13px;text-align:center; }
+.online-room .online-footnote { font-size:12px;padding-top:16px;border-top:1px solid #ffffff12;margin-top:20px; }
+@media(max-width:1100px){.online-grid-layout{grid-template-columns:1fr}.online-car-stage{position:relative;top:auto;height:380px;min-height:380px}.online-car-stage .car-scene{inset:0 0 0 15%;width:85%;height:100%}.online-stage-copy h2{font-size:25px}.online-stage-caption strong{font-size:28px}}
+@media(max-width:760px),(pointer:coarse),(max-height:540px){
+ .race-screen .race-top{top:10px;left:12px;right:12px;padding:0}.race-screen .race-actions button{width:36px;height:36px}
+ .race-screen .race-position{top:10px;left:12px;padding:6px 9px;height:36px}.race-screen .race-position>span{font-size:9px}.race-screen .race-position>strong{font-size:25px}
+ .race-screen .race-times{top:56px;left:12px;right:auto;gap:12px}.race-screen .race-times>div{padding:0;border:0;background:none}.race-screen .race-times span{font-size:10px}.race-screen .race-times strong{font-size:15px}
+ .race-screen .camera-mode-label{top:57px;right:12px;left:auto;transform:none;padding:4px 7px;font-size:10px;letter-spacing:.2px}.camera-mode-label kbd{display:none}
+ .race-screen .race-strategy{top:85px;bottom:auto;left:12px;right:12px}.race-screen .tire-chip small{font-size:9px}.race-screen .pit-request{font-size:11px}
+ .race-screen .race-speed{left:50%;right:auto;bottom:14px;width:126px;padding:8px;border-radius:4px}.race-screen .speed-digits>strong{font-size:37px}.race-screen .gear{width:23px;height:29px;font-size:19px;line-height:29px}.race-screen .speed-unit{font-size:9px}.pedal-inputs{display:none}
+ .race-screen .race-minimap{left:170px;bottom:16px;width:100px;height:90px}.race-screen .race-help{display:none}.race-screen .race-standings{top:145px;left:12px;width:170px;max-height:180px}
+ .online-room{padding:20px}.online-car-stage{height:300px;min-height:300px}.online-stage-copy{left:20px;top:20px}.online-stage-caption{left:20px;bottom:15px}.online-car-stage .car-scene{inset:15% -18% 0 0;width:118%;height:85%}.online-stage-copy p{font-size:12px}.online-stage-caption strong{font-size:24px}.online-stage-caption small{display:none}.room-heading .room-code{font-size:28px}.driver-readiness{font-size:9px}
+}
+@media(max-height:540px) and (orientation:landscape){.race-screen .race-times{top:19px;left:145px}.race-screen .race-strategy{top:57px;right:auto}.race-screen .camera-mode-label{top:55px}.race-screen .race-speed{bottom:12px}}
+
+.race-screen .puncture-warning{background:#6b1e1ae8;border:1px solid #ed8072;color:#fff;font-size:13px;padding:10px 15px;max-width:calc(100% - 32px);text-align:center;}
+
+@media(max-width:760px),(pointer:coarse),(max-height:540px){.race-screen .race-speed{left:auto;right:12px;top:94px;bottom:auto;transform:none;width:110px}.race-screen .speed-digits>strong{font-size:33px}}

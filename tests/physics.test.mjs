@@ -5,7 +5,19 @@ const spec={maxSpeed:90,acceleration:11,grip:8,nitroCapacity:1};
 const state=()=>({x:0,z:0,yaw:0,vx:0,vz:0,steer:0,nitro:100,speed:0,slip:0,boosting:false});
 const controls=(overrides={})=>({throttle:false,brake:false,left:false,right:false,drift:false,nitro:false,...overrides});
 function run(s,input,seconds,dt=1/120){for(let i=0;i<seconds/dt;i++)stepVehicle(s,input,spec,dt);return s;}
-test('accelerates forward and braking stops without reversing',()=>{const s=run(state(),controls({throttle:true}),8);assert(s.speed>35&&s.z<0);run(s,controls({brake:true}),5);assert(s.speed<.1);assert(s.vz<=.01);});
+test('braking stops before held brake selects reverse; throttle pulls forward again',()=>{
+ const s=run(state(),controls({throttle:true}),8);assert(s.speed>35&&s.z<0);
+ for(let i=0;i<1200&&s.speed>.05;i++)stepVehicle(s,controls({brake:true}),spec,1/120);
+ assert.ok(s.speed<.1);assert.ok(s.vz<=.01);
+ run(s,controls({brake:true}),.2);assert.ok(s.speed<.1,'reverse has a deliberate standstill delay');
+ const z=s.z;run(s,controls({brake:true}),3);assert.ok(s.reversing&&s.vz>0&&s.z>z);assert.ok(s.speed<=8.01);
+ run(s,controls({throttle:true}),3);assert.ok(!s.reversing&&s.vz<0);
+});
+
+test('turning cannot create kinetic energy while coasting',()=>{
+ const s={...state(),vz:-55,speed:55};let previous=s.speed;
+ for(let i=0;i<240;i++){stepVehicle(s,controls({left:true}),spec,1/120);assert.ok(s.speed<=previous+1e-9);previous=s.speed;}
+});
 test('nitro trades reservoir for higher acceleration and refills',()=>{const normal=run(state(),controls({throttle:true}),4);const boosted=run(state(),controls({throttle:true,nitro:true}),4);assert(boosted.speed>normal.speed);assert(boosted.nitro<20);const before=boosted.nitro;run(boosted,controls(),3);assert(boosted.nitro>before);assert(boosted.nitro<=100);});
 test('drifting preserves more lateral slip than normal cornering',()=>{const a=run(state(),controls({throttle:true}),6),b={...a};run(a,controls({throttle:true,left:true}),1);run(b,controls({throttle:true,left:true,drift:true}),1);assert(b.slip>a.slip*1.5);assert(b.x<0);});
 test('integration remains consistent across frame steps',()=>{const a=run(state(),controls({throttle:true,right:true}),5,1/120),b=run(state(),controls({throttle:true,right:true}),5,1/240);assert(Math.hypot(a.x-b.x,a.z-b.z)<1);assert(Math.abs(a.speed-b.speed)<.3);});

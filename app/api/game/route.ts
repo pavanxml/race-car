@@ -44,7 +44,7 @@ export async function POST(request:Request){try{
  }
  else if(b.action==='finish'){
   const r=await db.prepare('SELECT * FROM races WHERE id=? AND user_id=?').bind(b.id,id).first<any>();if(!r)throw new Error('Race not found');if(r.finished)return json({...await snapshot(db,id),reward:r.reward});
-  const {time,bestLap,position,drift,topSpeed}=b.result??{};if(![time,bestLap,position,drift,topSpeed].every(Number.isFinite)||time<9*r.laps||time>(Date.now()-r.started)/1000+8||bestLap<9||bestLap>time||position<1||position>6||!Number.isInteger(position)||drift<0||drift>time*120||topSpeed<0||topSpeed>550)throw new Error('Invalid race result');
+  const {time,bestLap,position,drift,topSpeed}=b.result??{};if(![time,bestLap,position,drift,topSpeed].every(Number.isFinite)||time<9*r.laps||time>(Date.now()-r.started)/1000+8||bestLap<9||bestLap>time||position<1||position>20||!Number.isInteger(position)||drift<0||drift>time*120||topSpeed<0||topSpeed>550)throw new Error('Invalid race result');
   const passed=(r.mode==='career'||r.mode==='quick')&&r.event!==null&&position<=3;const reward=r.mode==='time'?1500:passed?EVENTS[r.event].reward:Math.max(1000,5000-(position-1)*700);
   const finish=await db.batch([
    db.prepare('UPDATE races SET finished=?,time=?,best_lap=?,position=?,drift=?,top_speed=?,reward=? WHERE id=? AND user_id=? AND finished IS NULL').bind(Date.now(),time,bestLap,position,Math.floor(drift),topSpeed,reward,r.id,id),

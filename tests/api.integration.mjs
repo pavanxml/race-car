@@ -21,6 +21,7 @@ r=await request(peer,{action:'finish',id:first.id,result:{time:15,bestLap:15,pos
 const created=await request(host,{action:'create',track:'melbourne'},'rooms');const code=created.data.room.id;check(created.status===200&&code.length===6,'multiplayer room created');
 r=await request(peer,{action:'join',code},'rooms');check(r.data.peers.length===2,'second driver joins shared room');
 r=await request(peer,{action:'start',code},'rooms');check(r.status===400,'only host may start');
+await request(host,{action:'ready',code,ready:true},'rooms');await request(peer,{action:'ready',code,ready:true},'rooms');
 r=await request(host,{action:'start',code},'rooms');check(r.data.room.status==='loading'&&!r.data.room.starts_at,'host start waits for both renderers');
 await request(host,{action:'state',code,state:{x:2,z:-12,yaw:.2,progress:.01,speed:0,ready:true}},'rooms');
 r=await request(peer,{action:'state',code,state:{x:5,z:-12,yaw:.2,progress:.01,speed:0,ready:true}},'rooms');

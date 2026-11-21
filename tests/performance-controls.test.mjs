@@ -24,7 +24,7 @@ test('high-speed steering stays controlled while hairpins keep full low-speed lo
  assert.ok(a>.99);assert.ok(b>.47&&b<.55);
  const s={x:0,z:0,yaw:0,vx:0,vz:-55,steer:0,nitro:100,speed:55,slip:0,boosting:false};
  for(let i=0;i<120;i++)stepVehicle(s,{throttle:true,brake:false,left:true,right:false,drift:false,nitro:false},{steering:b,maxSpeed:55,acceleration:11,grip:13,nitroCapacity:1},1/120);
- assert.ok(s.yaw>1.1&&s.yaw<1.65,`controlled turn at 198 km/h: ${s.yaw}`);
+ assert.ok(s.yaw>.65&&s.yaw<.95,`grip-limited turn at 198 km/h: ${s.yaw}`);
 });
 test('sensitivity slider changes response and steering remains consistent across frame rates',()=>{
  const soft=new DriverSteering(),sharp=new DriverSteering();let a,b;

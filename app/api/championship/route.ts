@@ -24,7 +24,7 @@ export async function POST(req:Request){let cookie:string|null=null;try{
  if(!race)throw new Error('Race not found');
  if(race.finished)return json({career:profile.career,passed:race.position<=3},200,cookie);
  const {time,bestLap,position,drift,topSpeed}=b.result??{};
- if(![time,bestLap,position,drift,topSpeed].every(Number.isFinite)||time<9*race.laps||time>(Date.now()-race.started)/1000+8||bestLap<9||bestLap>time||!Number.isInteger(position)||position<1||position>6||drift<0||drift>time*120||topSpeed<0||topSpeed>550)throw new Error('Invalid race result');
+ if(![time,bestLap,position,drift,topSpeed].every(Number.isFinite)||time<9*race.laps||time>(Date.now()-race.started)/1000+8||bestLap<9||bestLap>time||!Number.isInteger(position)||position<1||position>20||drift<0||drift>time*120||topSpeed<0||topSpeed>550)throw new Error('Invalid race result');
  const career=advanceCareer(profile.career,race.event,position);
  await db.batch([
   db.prepare('UPDATE races SET finished=?,time=?,best_lap=?,position=?,drift=?,top_speed=?,reward=0 WHERE id=? AND user_id=? AND finished IS NULL').bind(Date.now(),time,bestLap,position,Math.floor(drift),topSpeed,race.id,user.id),
