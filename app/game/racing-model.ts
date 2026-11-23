@@ -60,8 +60,8 @@ export function addRacingDistanceLOD(car:THREE.Group){
  geometry.computeBoundingSphere();const far=new THREE.Mesh(geometry,new THREE.MeshStandardMaterial({vertexColors:true,roughness:.48,metalness:.12}));far.name='distant-formula';far.visible=false;car.add(far);car.userData.distanceLOD={near,far,distant:false};
 }
 
-export function updateRacingDistanceLOD(car:THREE.Group,distanceSquared:number){
+export function updateRacingDistanceLOD(car:THREE.Group,distanceSquared:number,detailDistance=55){
  const lod=car.userData.distanceLOD;if(!lod)return;
- const distant=distanceSquared>(lod.distant?45:55)**2;if(distant===lod.distant)return;
+ const distant=distanceSquared>(lod.distant?detailDistance*.82:detailDistance)**2;if(distant===lod.distant)return;
  lod.distant=distant;lod.far.visible=distant;for(const part of lod.near)part.visible=!distant;
 }

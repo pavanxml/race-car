@@ -104,4 +104,4 @@
 
 @media(max-width:760px),(pointer:coarse),(max-height:540px){.race-screen .race-speed{left:auto;right:12px;top:94px;bottom:auto;transform:none;width:110px}.race-screen .speed-digits>strong{font-size:33px}}
 
-.multiplayer-driver-label{position:absolute;z-index:3;pointer-events:none;transform:translate(-50%,-100%);max-width:155px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:#101820dc;border:1px solid #ffffff40;border-left:3px solid var(--driver-color);border-radius:3px;padding:4px 8px;color:#fff;font:600 14px/1.25 Arial,sans-serif;box-shadow:0 2px 8px #0004;text-shadow:0 1px 2px #000;}
+.multiplayer-driver-label{position:absolute;left:0;top:0;will-change:transform;contain:layout style;z-index:3;pointer-events:none;transform:translate(-50%,-100%);max-width:155px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:#101820dc;border:1px solid #ffffff40;border-left:3px solid var(--driver-color);border-radius:3px;padding:4px 8px;color:#fff;font:600 14px/1.25 Arial,sans-serif;box-shadow:0 2px 8px #0004;text-shadow:0 1px 2px #000;}

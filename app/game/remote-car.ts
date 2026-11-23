@@ -15,9 +15,14 @@ export class RemoteCar {
   if(last&&(time<=last.time||(sample.sequence!==undefined&&last.sequence!==undefined&&sample.sequence<=last.sequence)))return;
   const elapsed=last?(time-last.time)/1000:0;
   // A long network gap at racing speed is not itself a reset.
-  const reset=last&&(sample.resetId!==undefined&&last.resetId!==undefined&&sample.resetId!==last.resetId||Math.hypot(sample.x-last.x,sample.z-last.z)>Math.max(35,Math.max(last.speed,sample.speed)*elapsed*1.8+8));
+  const hasResetIds=sample.resetId!==undefined&&last?.resetId!==undefined;
+  const reset=last&&(hasResetIds?sample.resetId!==last.resetId:Math.hypot(sample.x-last.x,sample.z-last.z)>Math.max(35,Math.max(last.speed,sample.speed)*elapsed*1.8+8));
+  const correction=last&&Math.hypot(sample.x-last.x,sample.z-last.z)>Math.max(2,(Math.max(last.speed,sample.speed)+12)*elapsed);
   const before=reset?null:this.sample(receivedAt);
-  if(reset){this.samples=[];this.correction={x:0,z:0,yaw:0};}
+  // Don't interpolate an implausibly fast segment. Rebase the prediction and
+  // let the bounded visual correction converge without sweeping across lanes.
+  if(reset||correction)this.samples=[];
+  if(reset)this.correction={x:0,z:0,yaw:0};
   this.samples.push({...sample,time});if(this.samples.length>12)this.samples.shift();
   const after=this.pose(receivedAt);
   if(before&&after)this.correction={x:before.x-after.x,z:before.z-after.z,yaw:angle(before.yaw-after.yaw)};

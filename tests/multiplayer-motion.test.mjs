@@ -3,6 +3,34 @@ import assert from 'node:assert/strict';
 import {RemoteCar} from '../app/game/remote-car.ts';
 
 const sample=(time,sequence)=>({x:3.3,z:24-60*time/1000,yaw:0,speed:60,vx:0,vz:-60,sequence,resetId:0});
+test('large corrections in the same race segment cannot teleport an opponent',()=>{
+ const car=new RemoteCar();car.push(sample(0,1),0,0);let previous=car.sample(1000);
+ car.push({...sample(1000,2),x:90},1000,1000);
+ const received=car.sample(1000);assert.ok(Math.hypot(received.x-previous.x,received.z-previous.z)<.001);
+ for(let frame=1;frame<=600;frame++){
+  const now=1000+frame*1000/60;if(frame%6===0)car.push({...sample(now,frame+2),x:90},now,now);
+  const pose=car.sample(now);assert.ok(Math.hypot(pose.x-previous.x,pose.z-previous.z)<1.4,'correction is spread over frames');previous=pose;
+ }
+ assert.ok(Math.abs(previous.x-90)<.05,'the corrected car eventually reaches the authoritative lane');
+});
+
+test('twelve cars turn and overtake continuously through jitter and reordered packets',()=>{
+ const cars=Array.from({length:12},()=>new RemoteCar()),previous=Array(12).fill(null),packets=[];
+ for(let time=0;time<=8000;time+=100)for(let id=0;id<12;id++){
+  const speed=48+id,turn=.12,heading=.2+turn*time/1000,radius=speed/turn;
+  packets.push({id,time,at:time+[60,130,240,850,100,170][(time/100+id)%6],state:{x:id*3+radius*(Math.cos(heading)-Math.cos(.2)),z:id*4-radius*(Math.sin(heading)-Math.sin(.2)),yaw:heading,speed,vx:-Math.sin(heading)*speed,vz:-Math.cos(heading)*speed,sequence:time+1,resetId:0}});
+ }
+ packets.sort((a,b)=>a.at-b.at);let worst=0;
+ for(let now=0;now<=8000;now+=1000/60){
+  while(packets[0]?.at<=now){const p=packets.shift();cars[p.id].push(p.state,p.time,p.at);}
+  for(let id=0;id<12;id++){
+   const pose=cars[id].sample(now);if(!pose||now<1000)continue;
+   if(previous[id]){const step=Math.hypot(pose.x-previous[id].x,pose.z-previous[id].z);worst=Math.max(worst,step);assert.ok(step>.35&&step<1.7,`driver ${id} movement ${step}`);}
+   previous[id]=pose;
+  }
+ }
+ assert.ok(worst<1.7);
+});
 test('a long update gap eases to rest and reconnects without a teleport',()=>{
  const car=new RemoteCar();let previous=null,largestStep=0,largestSpeedDrop=0,lastSpeed=60;
  for(let frame=0;frame<600;frame++){

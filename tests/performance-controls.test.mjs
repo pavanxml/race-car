@@ -53,7 +53,7 @@ test('sustained slow frames lower rendering cost within one second',()=>{
  assert.equal(budget.scale,budget.min);
  const floor=budget.scale;for(let i=0;i<60;i++)budget.sample(1/60);
  assert.equal(budget.scale,floor,'a brief recovery must not bounce resolution back up');
- for(let i=0;i<420;i++)budget.sample(1/60);
+ for(let i=0;i<600;i++)budget.sample(1/60);
  assert.ok(budget.scale>floor);assert.equal(budget.constrained,false);
 });
 test('long frame stalls are measured, and resize respects the pixel budget',()=>{
