@@ -10,6 +10,26 @@ All three products share `app/game/` and `app/ui/`. `app/platform/api.ts` uses t
 
 Do not reuse Windows `node_modules` when building inside WSL. The WSL publishing script below uses only Node built-ins and does not require a second dependency installation.
 
+From WSL on this development laptop, you can invoke the Windows toolchain while
+keeping Windows dependencies and the existing Android signing configuration:
+
+```sh
+cd "/mnt/c/Users/Admin/Desktop/race car/apex-racing"
+powershell.exe -NoProfile -Command '
+$env:JAVA_HOME = "C:\Program Files\Eclipse Adoptium\jdk-21.0.8.9-hotspot"
+npm.cmd run build:windows
+if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+npm.cmd run build:android
+if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+npm.cmd run release:prepare
+exit $LASTEXITCODE
+'
+```
+
+Use the installed JDK 21 path for a different computer. Commit source changes
+before preparing the release manifest. To push source without publishing:
+`git push github main`. The publishing command below uploads the installers.
+
 ## Build and validate
 
 ```sh
@@ -40,9 +60,19 @@ gh auth setup-git
 node scripts/publish-release.mjs
 ```
 
-The script verifies checksums, the source commit, clean `main`, and GitHub authentication. It pushes `main`, creates and pushes the version tag, creates a draft release, uploads and verifies both installers, then publishes the complete release. It refuses to overwrite an existing release. If uploading fails, the draft stays unpublished for inspection. The initial prepared version is `v1.0.0`.
+The script verifies checksums, the source commit, clean `main`, and GitHub authentication. It pushes `main`, creates and pushes the version tag, creates a draft release, uploads and verifies both installers, then publishes the complete release. It refuses to overwrite an existing release. If uploading fails, the draft stays unpublished for inspection. The current source version is in `package.json`.
 
-To prepare a later version: change the root `package.json` version using `npm version 1.0.1 --no-git-tag-version`, update `docs/releases/v1.0.1.md`, rebuild both installers, run checks, and commit the source. Run `npm run release:prepare`, then `node scripts/publish-release.mjs`. The root version controls Windows metadata, Android versionName/versionCode, filenames and release tags. Patch and minor components must be below 1000 for the Android version code scheme.
+To prepare a later version: change the root `package.json` version (for example, `npm version 1.0.3 --no-git-tag-version`), add the matching `docs/releases/vVERSION.md`, rebuild both installers, run checks, and commit the source. Run `npm run release:prepare`, then `node scripts/publish-release.mjs`. The root version controls Windows metadata, Android versionName/versionCode, filenames and release tags. Patch and minor components must be below 1000 for the Android version code scheme.
+
+## Fast-loading car assets
+
+The checked-in Formula GLBs contain browser-native PNG textures. Normal builds
+need no texture conversion and players need no Basis worker or decoder download.
+After intentionally replacing either GLB with the original licensed source,
+run `node scripts/prepare-formula-textures.mjs`, then `npm test` and rebuild.
+This idempotent script decodes the original KTX2 pixels and stores lossless PNGs
+without changing resolution, geometry, UVs or material settings. Original source
+URLs, hashes and licensing remain in `public/models/formula/README.txt`.
 
 ## GitHub Actions
 

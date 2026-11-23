@@ -13,7 +13,7 @@ states that models are CC0 1.0 (website code has a separate MIT license).
 Both GLB files embed: CC0 1.0, https://tevy.dev
 These are generic original racing cars, without official team liveries.
 
-Source downloads, preserved byte for byte:
+Original source downloads (hashes before texture preparation):
 formula-lod0.glb
 https://tevy.dev/models/formula-car/v1/lod0.glb
 1,206,256 bytes; SHA-256 2ab5f663afa09effe72e049c60f00f3e06d488f0007ba628f53d06c56ea98722
@@ -31,9 +31,15 @@ FORMAT / TEXTURES
 GLB 2.0, metre units, +Y up, +Z forward. Exact measured full-detail bounds:
 min (-1.00599,-0.00050,-2.75003), max (1.00599,0.95011,2.75496).
 Dimensions (2.01197,0.95061,5.50499).
-Uses EXT_meshopt_compression, KHR_mesh_quantization, KHR_texture_basisu,
+Uses EXT_meshopt_compression, KHR_mesh_quantization,
 KHR_materials_clearcoat and KHR_materials_emissive_strength.
-Four embedded KTX2 images: body AO, carbon normal/color, tire normal.
+Four embedded PNG images: body AO, carbon normal/color, tire normal.
+The original Basis textures are decoded to RGBA and encoded losslessly with
+node scripts/prepare-formula-textures.mjs. Dimensions, UVs, geometry and
+material settings are unchanged; browsers generate the mip chain.
+Original binary offsets are retained for compressed geometry. The prepared
+files intentionally differ from the source hashes above. This removes the
+KTX2 worker/transcoder from player startup, including offline installed apps.
 Paint is material color, not a baked sponsor/livery texture. Preserve UV/UV1.
 The carbon body AO uses TEXCOORD_1 while its carbon maps use TEXCOORD_0.
 
@@ -68,7 +74,7 @@ with the full-detail original driver to prevent a floating stripe.
 LOCAL BASIS TEXTURE DECODER
 public/decoders/basis/basis_transcoder.js and basis_transcoder.wasm were copied
 from the installed three package, examples/jsm/libs/basis. These are the two
-files required by KTX2Loader; no external decoder CDN is needed at runtime.
+files used by the asset preparation script only; gameplay does not load them.
 Basis Universal: https://github.com/BinomialLLC/basis_universal
 License: Apache License 2.0; full text is in public/decoders/basis/LICENSE.txt.
 Original Three Basis README is retained alongside the decoder.

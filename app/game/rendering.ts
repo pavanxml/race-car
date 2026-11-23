@@ -46,14 +46,16 @@ export class OutdoorLight {
   this.ready=new Promise(resolve=>{
   new HDRLoader().load(`/materials/${night?'dusk':quality!=='high'||matchMedia('(pointer: coarse)').matches?'daylight-low':'daylight'}.hdr`,texture=>{
    if(this.disposed){texture.dispose();resolve();return;}
+   let pmrem:THREE.PMREMGenerator|undefined;
+   try{
    texture.mapping=THREE.EquirectangularReflectionMapping;
-   const pmrem=new THREE.PMREMGenerator(renderer);
-   this.target=pmrem.fromEquirectangular(texture);pmrem.dispose();this.sky=texture;
+   pmrem=new THREE.PMREMGenerator(renderer);
+   this.target=pmrem.fromEquirectangular(texture);this.sky=texture;
    scene.environment=this.target.texture;scene.environmentIntensity=night?.65:.45;
    scene.background=texture;scene.backgroundIntensity=night?.16:.9;
    scene.backgroundBlurriness=.025;scene.backgroundRotation.y=night?1.3:2.65;
    scene.environmentRotation.copy(scene.backgroundRotation);
-   resolve();
+   }catch(error){texture.dispose();console.warn('Using circuit lighting fallback',error);}finally{pmrem?.dispose();resolve();}
   },undefined,()=>{resolve();/* Solid atmospheric sky remains available offline. */});
   });
  }

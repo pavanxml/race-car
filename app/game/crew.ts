@@ -63,11 +63,13 @@ class Mechanic {
 }
 
 export class PitCrew {
- ready:Promise<void>;members:Mechanic[]=[];group=new THREE.Group();private failed=false;private lastPose='';
+ ready:Promise<void>;members:Mechanic[]=[];group=new THREE.Group();private disposed=false;private failed=false;private lastPose='';
  constructor(scene:THREE.Scene,private lane:PitLane){scene.add(this.group);this.ready=new GLTFLoader().loadAsync('/models/crew/crew.gltf').then(gltf=>{
+  if(this.disposed){const materials=new Set<THREE.Material>();gltf.scene.traverse(o=>{if(o instanceof THREE.Mesh){o.geometry.dispose();for(const m of Array.isArray(o.material)?o.material:[o.material])materials.add(m);}if(o instanceof THREE.SkinnedMesh)o.skeleton.dispose();});for(const m of materials){for(const value of Object.values(m))if(value instanceof THREE.Texture)value.dispose();m.dispose();}return;}
   for(const side of [-1,1])for(const z of [-1.72,1.73])for(let role=0;role<2;role++){const m=new Mechanic(gltf.scene,side,z,role);this.members.push(m);this.group.add(m.group);}
   for(const z of [-3.45,3.45]){const m=new Mechanic(gltf.scene,z<0?-1:1,z,2);this.members.push(m);this.group.add(m.group);}
  }).catch(error=>{this.failed=true;console.error('Pit crew could not load',error);});}
+ dispose(){this.disposed=true;}
  get loaded(){return this.members.length>0;}
  get unavailable(){return this.failed;}
  update(time:number,pit:PitStop,car:THREE.Vector3){this.group.visible=car.distanceToSquared(this.lane.box)<75**2;if(!this.group.visible||!this.loaded)return;const key=pit.phase==='service'?pit.service.toFixed(2):'idle-'+Math.floor(time*8);if(key===this.lastPose)return;this.lastPose=key;for(const m of this.members)m.pose(time,pit,this.lane);}

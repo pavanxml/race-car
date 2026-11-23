@@ -4,21 +4,19 @@ import fs from 'node:fs/promises';
 import * as THREE from 'three';
 import ts from 'typescript';
 import {GLTFLoader} from 'three/examples/jsm/loaders/GLTFLoader.js';
-import {KTX2Loader} from 'three/examples/jsm/loaders/KTX2Loader.js';
 import {compactRacingModel,addRacingDistanceLOD,updateRacingDistanceLOD} from '../app/game/racing-model.ts';
 
 test('licensed Formula assets retain real scale, independent moving parts and owned resources',async()=>{
  globalThis.self={URL};globalThis.ProgressEvent=class{constructor(type,properties){Object.assign(this,properties);}};
- const load=GLTFLoader.prototype.loadAsync,support=KTX2Loader.prototype.detectSupport,textureLoad=KTX2Loader.prototype.load;
- KTX2Loader.prototype.detectSupport=function(){return this;};
- KTX2Loader.prototype.load=function(url,onLoad){const texture=new THREE.CompressedTexture([],4,4,THREE.RGBAFormat);queueMicrotask(()=>onLoad(texture));return texture;};
+ const load=GLTFLoader.prototype.loadAsync,textureLoad=THREE.TextureLoader.prototype.load;
+ THREE.TextureLoader.prototype.load=function(url,onLoad){const texture=new THREE.Texture();queueMicrotask(()=>onLoad(texture));return texture;};
  GLTFLoader.prototype.loadAsync=async function(url){const bytes=await fs.readFile('public'+url);return this.parseAsync(bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength),'');};
  try{
-  const code=ts.transpileModule(await fs.readFile('app/game/formula-model.ts','utf8'),{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ES2022}}).outputText;
+  const code=ts.transpileModule(await fs.readFile('app/game/formula-model.ts','utf8'),{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ES2022}}).outputText.replace("'./loading'", "'../app/game/loading.ts'");
   await fs.mkdir('.sites-runtime',{recursive:true});await fs.writeFile('.sites-runtime/formula-test.mjs',code);
   const {prepareFormulaAssets,formulaAssetsReady,buildFormulaModel}=await import('../.sites-runtime/formula-test.mjs');
   assert.equal(buildFormulaModel({id:'vortex'},'#d91c30','full'),null);
-  const ready=prepareFormulaAssets({});assert.equal(formulaAssetsReady(),ready);assert.equal(prepareFormulaAssets({}),ready);await ready;
+  const ready=prepareFormulaAssets();assert.equal(formulaAssetsReady(),ready);assert.equal(prepareFormulaAssets(),ready);await ready;
   const car=buildFormulaModel({id:'vortex'},'#d91c30','full'),other=buildFormulaModel({id:'phantom'},'#314e7a','full'),race=buildFormulaModel({id:'vortex'},'#d91c30','race');
   assert.ok(car.userData.assetReady&&race.userData.assetReady);
   const bounds=new THREE.Box3().setFromObject(car),size=bounds.getSize(new THREE.Vector3());
@@ -57,5 +55,5 @@ test('licensed Formula assets retain real scale, independent moving parts and ow
   for(const geometry of owned.geometries){assert.ok(geometry.attributes.position.array instanceof Float32Array);assert.ok([...geometry.attributes.position.array].every(Number.isFinite));geometry.dispose();}
   owned.materials.forEach(m=>m.dispose());owned.textures.forEach(t=>t.dispose());
   const third=buildFormulaModel({id:'inferno'},'#f07819','full');assert.ok(new THREE.Box3().setFromObject(third).getSize(new THREE.Vector3()).z>5.49,'disposing one instance leaves the template intact');
- }finally{GLTFLoader.prototype.loadAsync=load;KTX2Loader.prototype.detectSupport=support;KTX2Loader.prototype.load=textureLoad;}
+ }finally{GLTFLoader.prototype.loadAsync=load;THREE.TextureLoader.prototype.load=textureLoad;}
 });

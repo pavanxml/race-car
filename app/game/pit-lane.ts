@@ -64,6 +64,7 @@ export class RacePeople {
   this.part('cube',0xf3eee2,0,head+.17,-.015,.07,.035,.18);
   for(const side of [-1,1])this.part('sphere',0x242a31,side*.16,head,.01,.035,.08,.065);
  }
+ dispose(){this.crew.dispose();}
  prewarm(pit:PitStop,car:THREE.Vector3){this.last=-1;this.update(0,pit,car);}
  update(time:number,pit:PitStop,car:THREE.Vector3){
   if(time-this.last<1/30&&time>=this.last)return;this.last=time;this.crew.update(time,pit,car);for(const b of this.batches.values())b.count=0;

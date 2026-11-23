@@ -1,6 +1,6 @@
+import {waitForLoad} from './loading';
 import * as THREE from 'three';
 import {GLTFLoader} from 'three/examples/jsm/loaders/GLTFLoader.js';
-import {KTX2Loader} from 'three/examples/jsm/loaders/KTX2Loader.js';
 import {MeshoptDecoder} from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import {mergeGeometries} from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type {Car} from './data';
@@ -9,22 +9,21 @@ type Detail='full'|'race'|'remote';
 let templates:Record<'full'|'race',THREE.Group>|undefined;
 let preparation:Promise<void>|undefined;
 
-/** Decode immutable templates once. All decoder files are served locally. */
-export function prepareFormulaAssets(renderer:THREE.WebGLRenderer):Promise<void>{
+/** Geometry templates are shared; lossless textures are decoded by the browser. */
+export function prepareFormulaAssets():Promise<void>{
  if(preparation)return preparation;
- const ktx=new KTX2Loader().setTranscoderPath('/decoders/basis/').setWorkerLimit(2).detectSupport(renderer);
- const loader=new GLTFLoader().setKTX2Loader(ktx).setMeshoptDecoder(MeshoptDecoder);
- preparation=Promise.all([
+ const loader=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+ preparation=waitForLoad(Promise.all([
   loader.loadAsync('/models/formula/formula-lod0.glb'),
   loader.loadAsync('/models/formula/formula-lod1.glb'),
- ]).then(([full,race])=>{
+ ]),'Car models').then(([full,race])=>{
   full.scene.updateMatrixWorld(true);race.scene.updateMatrixWorld(true);
   templates={full:full.scene,race:race.scene};
- }).catch(error=>{preparation=undefined;throw error;}).finally(()=>ktx.dispose());
+ }).catch(error=>{preparation=undefined;throw error;});
  return preparation;
 }
 
-export function formulaAssetsReady():Promise<void>{return preparation??Promise.reject(new Error('Prepare Formula assets with a renderer before awaiting them.'));}
+export function formulaAssetsReady():Promise<void>{return preparation??Promise.reject(new Error('Prepare Formula assets before awaiting them.'));}
 
 const palettes:Record<string,[number,number]>={
  vortex:[0xeceee9,0x171b20],phantom:[0xeceee9,0x32b9d2],strada:[0x15191e,0xc79c43],
