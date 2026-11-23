@@ -1,0 +1,30 @@
+appId: com.pavanxml.apexformula
+productName: APEX Formula
+directories:
+  app: native/desktop
+  output: releases/1.0.0
+  buildResources: native/icons
+files:
+  - main.cjs
+  - preload.cjs
+  - package.json
+  - web/**/*
+  - '!node_modules{,/**/*}'
+asar: true
+npmRebuild: false
+win:
+  icon: native/icons/app.ico
+  target:
+    - target: nsis
+      arch: [x64]
+  artifactName: APEX-Formula-${version}-Windows-${arch}-Setup.${ext}
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: APEX Formula
+  deleteAppDataOnUninstall: false
+  runAfterFinish: true
+publish: null

@@ -8,7 +8,7 @@ type Props={room:any;busy:boolean;authenticated:boolean;name:string;setName:(s:s
 export function MultiplayerLobby(p:Props){
  const room=p.room,peers=room?.peers??[],online=peers.filter((d:any)=>d.online),me=peers.find((d:any)=>d.id===room?.me),allReady=online.length>=2&&online.every((d:any)=>d.state.lobbyReady);
  const circuit=TRACKS.find(t=>t.id===(room?.room.track??p.track))??TRACKS[0];
- const copy=async()=>{const url=new URL('/',window.location.href);url.searchParams.set('room',room.room.id);try{await navigator.clipboard.writeText(url.href);p.notice('Invite link copied.');}catch{p.notice(`Room code: ${room.room.id}`);}};
+ const copy=async()=>{const url=new URL('/',shareBaseUrl());url.searchParams.set('room',room.room.id);try{await navigator.clipboard.writeText(url.href);p.notice('Invite link copied.');}catch{p.notice(`Room code: ${room.room.id}`);}};
  return <><div className="page-heading"><div><span className="eyebrow">MULTIPLAYER PADDOCK</span><h1>Your friends. Your grid.</h1></div><span className="online-pill"><Users size={16}/> 2–{ROOM_CAPACITY} DRIVERS</span></div>
  <div className="online-grid-layout"><section className="online-car-stage"><div className="online-stage-copy"><span className="eyebrow">{room?'RACE WEEKEND':'YOUR RACE SEAT'}</span><h2>{circuit.name}</h2><p>{circuit.location} · {room?.room.laps??p.laps} laps</p></div>{p.preview}<div className="online-stage-caption"><span>{CARS.find(c=>c.id===p.car)?.brand}</span><strong>{CARS.find(c=>c.id===p.car)?.name}</strong><small>Drag to inspect your car</small></div></section>
  <section className="lobby-panel online-room">{!room?<><span className="eyebrow">BUILD YOUR GRID</span><h2>Race together.</h2><p>Choose a car, invite your friends, and take the lights together.</p>
@@ -24,3 +24,4 @@ export function MultiplayerLobby(p:Props){
  {!allReady&&<p className="lobby-instruction">{online.length<2?'Invite at least one more driver to race.':'Every connected driver must select Ready to race.'}</p>}<button className="text-button" disabled={p.busy} onClick={()=>void p.action('leave')}><LogOut size={15}/> LEAVE ROOM</button></>}
  <p className="online-footnote">Shared countdown · Live positions · Guests welcome</p></section></div></>;
 }
+import {shareBaseUrl} from '../platform/api';

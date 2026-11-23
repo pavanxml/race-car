@@ -1,0 +1,2 @@
+html,body{overscroll-behavior:none}body{padding-top:env(safe-area-inset-top);padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-right)}
+.sidebar{padding-top:calc(35px + env(safe-area-inset-top))}.race-view{padding:0}
