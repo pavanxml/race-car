@@ -52,7 +52,7 @@ function floatingGeometry(source:THREE.BufferGeometry){
 
 /** Each car owns its geometry/material/texture copies; templates stay immutable. */
 export function buildFormulaModel(car:Car,color:string,detail:Detail):THREE.Group|null{
- const source=templates?.[detail==='race'?'race':'full'];if(!source)return null;
+ const source=templates?.[detail==='full'?'full':'race'];if(!source)return null;
  const root=new THREE.Group();root.name='formula-asset';
  root.userData.assetReady=true;root.userData.assetModel='tevy-formula-car-v1';root.userData.formula=true;root.userData.modelId=car.id;root.userData.wheelRadius=.36;
  const materialCopies=new Map<THREE.Material,THREE.Material>(),textureCopies=new Map<THREE.Texture,THREE.Texture>(),geometryCopies=new Map<string,THREE.BufferGeometry>();

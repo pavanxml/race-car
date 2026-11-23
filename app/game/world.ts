@@ -28,7 +28,7 @@ export function trackWorld(scene:THREE.Scene,track:Track,curve:THREE.CatmullRomC
  scene.background=new THREE.Color(sky);scene.fog=new THREE.Fog(sky,night?150:260,night?1000:1700);
  scene.add(new THREE.HemisphereLight(night?0x9db8e0:0xdce9ff,desert?0xa08869:0x59614c,night?.65:.35));
  const sun=new THREE.DirectionalLight(night?0xd9e6ff:0xffe1b5,night?1.9:2.2);sun.position.set(-120,160,-100);sun.castShadow=quality!=='low';
- sun.shadow.mapSize.set(quality==='low'?1024:2048,quality==='low'?1024:2048);
+ sun.shadow.mapSize.set(quality==='high'?2048:1024,quality==='high'?2048:1024);
  Object.assign(sun.shadow.camera,{left:-52,right:52,top:52,bottom:-52,near:20,far:420});sun.shadow.bias=-.00015;sun.shadow.normalBias=.035;sun.shadow.radius=2;scene.add(sun,sun.target);
  const ground=new THREE.Mesh(new THREE.PlaneGeometry(5000,5000),new THREE.MeshStandardMaterial({map:night?surfaceTexture('asphalt-color.webp',650,650,true):null,color:night?0x414951:desert?0xab9676:0x65735b,roughness:1}));ground.rotation.x=-Math.PI/2;ground.position.y=-1.4;ground.receiveShadow=true;scene.add(ground);
  const road=new THREE.MeshStandardMaterial({map:circuitAsphalt(),normalMap:quality==='low'?null:surfaceTexture('asphalt-normal.webp'),normalScale:new THREE.Vector2(.12,.12),roughness:night?.7:.91,color:night?0x929ba7:0xd4d5d3,metalness:.02,side:THREE.DoubleSide});scene.add(ribbon(curve,-9,9,.015,road));

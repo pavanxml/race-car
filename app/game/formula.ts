@@ -1,3 +1,4 @@
+import {compactRacingModel,addRacingDistanceLOD} from './racing-model';
 import * as THREE from 'three';
 import {mergeGeometries} from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type {Car} from './data';
@@ -147,7 +148,7 @@ async function installDetailedFormula(car:THREE.Group,spec:Car,detail:'full'|'ra
   await formulaAssetsReady();await car.userData.driver?.ready;
   if(car.userData.modelDisposed)return;
   const asset=buildFormulaModel(spec,car.userData.liveryColor,detail);if(!asset)throw new Error('Formula model unavailable');
-  addCarBranding(asset,spec);
+  addCarBranding(asset,spec);if(detail!=='full')compactRacingModel(asset);
   const cockpit=new THREE.Group();cockpit.name='driver-cockpit';cockpit.scale.setScalar(.83);cockpit.position.z=-.316;
   for(const child of [...car.children])if(['seated-driver','driver-head','driver-wheel'].includes(child.name)||child.name.startsWith('fallback-driver-'))cockpit.add(child);
   const steering=asset.getObjectByName('asset-steering');
@@ -161,6 +162,6 @@ async function installDetailedFormula(car:THREE.Group,spec:Car,detail:'full'|'ra
   car.scale.setScalar(1);for(const child of [...asset.children])car.add(child);
   if(detail!=='race')for(const wheel of car.children)if(wheel.userData.tireIndex!==undefined){const ringMaterial=new THREE.MeshStandardMaterial({color:0xff5058,roughness:.7});ringMaterial.userData.compoundRing=true;const ring=new THREE.Mesh(new THREE.TorusGeometry(.29,.0055,6,48),ringMaterial);ring.rotation.y=Math.PI/2;ring.position.x=Math.sign(wheel.position.x)*.178;wheel.add(ring);}
 
-  if(detail==='full')car.add(cockpit);else discardParts(cockpit,new THREE.Group());car.add(contactShadow());car.userData.assetStatus='detailed';car.userData.wheelRadius=.36;
+  if(detail==='full')car.add(cockpit);else discardParts(cockpit,new THREE.Group());car.add(contactShadow());car.userData.assetStatus='detailed';car.userData.wheelRadius=.36;if(detail!=='full')addRacingDistanceLOD(car);
  }catch(error){car.userData.assetStatus='fallback';console.warn('Detailed Formula asset could not load',error);}
 }

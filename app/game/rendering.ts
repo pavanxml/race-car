@@ -1,3 +1,4 @@
+import {mergeGeometries} from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import * as THREE from 'three';
 import {HDRLoader} from 'three/examples/jsm/loaders/HDRLoader.js';
 import type {Track} from './data';
@@ -92,9 +93,9 @@ export function contactShadow(){
  gradient.addColorStop(0,'rgba(0,0,0,.8)');gradient.addColorStop(.55,'rgba(0,0,0,.35)');gradient.addColorStop(1,'rgba(0,0,0,0)');
  ctx.fillStyle=gradient;ctx.fillRect(0,0,128,128);
  const material=new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(c),transparent:true,depthWrite:false,opacity:.85,polygonOffset:true,polygonOffsetFactor:-2});
- const group=new THREE.Group();
- for(const [x,z,w,h] of [[0,0,2.3,5],[-1.03,-1.72,.8,1],[1.03,-1.72,.8,1],[-1.03,1.73,.85,1],[1.03,1.73,.85,1]]){
-  const plane=new THREE.Mesh(new THREE.PlaneGeometry(w,h),material);plane.rotation.x=-Math.PI/2;plane.position.set(x,.025,z);plane.renderOrder=1;group.add(plane);
- }
+ const group=new THREE.Group();group.name='contact-shadow';
+ const parts=[[0,0,2.3,5],[-1.03,-1.72,.8,1],[1.03,-1.72,.8,1],[-1.03,1.73,.85,1],[1.03,1.73,.85,1]].map(([x,z,w,h])=>new THREE.PlaneGeometry(w,h).rotateX(-Math.PI/2).translate(x,.025,z));
+ const geometry=mergeGeometries(parts,false)!;parts.forEach(part=>part.dispose());
+ const shadow=new THREE.Mesh(geometry,material);shadow.renderOrder=1;group.add(shadow);
  return group;
 }

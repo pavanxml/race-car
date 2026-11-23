@@ -4,7 +4,7 @@ export function graphicsPreset(quality:string,device:DeviceProfile){
  return device.mobile||(device.memory!==undefined&&device.memory<=4)||(device.cores!==undefined&&device.cores<=4)?'low':'balanced';
 }
 export function pixelRatioLimit(quality:string,device:DeviceProfile,dpr:number,width:number,height:number){
- const ceiling=quality==='high'?(device.mobile?1.25:1.5):quality==='low'||device.mobile?1:1.25;
+ const ceiling=quality==='high'?(device.mobile?1.25:1.5):1;
  const pixels=quality==='high'?2800000:quality==='low'||device.mobile?1000000:1800000;
  return Math.min(Math.max(.5,dpr),ceiling,Math.sqrt(pixels/Math.max(1,width*height)));
 }
@@ -16,7 +16,7 @@ export class FrameBudget {
  resize(max:number){this.max=max;this.min=Math.min(max,.6);this.scale=Math.max(this.min,Math.min(this.scale,max));}
  sample(delta:number){
   if(!Number.isFinite(delta)||delta<=0)return;
-  this.sum+=Math.min(.25,delta);this.count++;
+  this.sum+=Math.min(1,delta);this.count++;
   if(this.sum<.6)return;
   const elapsed=this.sum,frame=this.sum/this.count;this.fps=Math.round(1/frame);this.sum=0;this.count=0;
   if(frame>1/50){

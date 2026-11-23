@@ -58,7 +58,7 @@ test('sustained slow frames lower rendering cost within one second',()=>{
 });
 test('long frame stalls are measured, and resize respects the pixel budget',()=>{
  const budget=new FrameBudget(1.25);for(let i=0;i<4;i++)budget.sample(1);
- assert.ok(budget.scale<1.25);budget.resize(.55);assert.equal(budget.scale,.55);assert.equal(budget.min,.55);
+ assert.ok(budget.scale<1.25);assert.equal(budget.fps,1,'the counter reports genuine slow frames instead of a four-FPS floor');budget.resize(.55);assert.equal(budget.scale,.55);assert.equal(budget.min,.55);
  budget.sample(NaN);budget.sample(0);assert.ok(Number.isFinite(budget.scale));
 });
 test('physics remains at 120 Hz across normal render rates',()=>{
