@@ -3,6 +3,32 @@ import assert from 'node:assert/strict';
 import {RemoteCar} from '../app/game/remote-car.ts';
 
 const sample=(time,sequence)=>({x:3.3,z:24-60*time/1000,yaw:0,speed:60,vx:0,vz:-60,sequence,resetId:0});
+test('a long update gap eases to rest and reconnects without a teleport',()=>{
+ const car=new RemoteCar();let previous=null,largestStep=0,largestSpeedDrop=0,lastSpeed=60;
+ for(let frame=0;frame<600;frame++){
+  const now=frame*1000/60;
+  if(frame%6===0&&(now<1500||now>=4000))car.push(sample(now,frame+1),now,now);
+  const pose=car.sample(now);assert.ok(pose);
+  if(previous){const step=previous.z-pose.z;assert.ok(step>=-.001);largestStep=Math.max(largestStep,step);}
+  if(now<4000)largestSpeedDrop=Math.max(largestSpeedDrop,lastSpeed-pose.speed);
+  if(now>3500&&now<4000)assert.equal(pose.speed,0,'a disconnected driver eventually stops');
+  lastSpeed=pose.speed;previous=pose;
+ }
+ assert.ok(largestSpeedDrop<2,'packet loss must not stop spinning wheels in one frame');
+ assert.ok(largestStep<1.4,`recovery stays below 1.4 m per frame: ${largestStep}`);
+ assert.ok(Math.abs(previous.z-sample(9983.333,0).z)<5,'recovered driver catches up');
+});
+
+test('an 800 ms packet gap keeps a passing car moving',()=>{
+ const car=new RemoteCar();let previous=null;
+ for(let frame=0;frame<240;frame++){
+  const now=frame*1000/60;
+  if(frame%6===0&&(now<1500||now>=2200))car.push(sample(now,frame+1),now,now);
+  const pose=car.sample(now);
+  if(previous&&now>500)assert.ok(previous.z-pose.z>.9&&previous.z-pose.z<1.4);
+  previous=pose;
+ }
+});
 test('passing cars remain continuous through delayed and repeated room snapshots',()=>{
  const car=new RemoteCar(),packets=[];let sequence=0;
  for(let time=0;time<12000;time+=100){const state=sample(time,++sequence),delay=[80,150,110,260,95][sequence%5];packets.push({time,at:time+delay,state});if(sequence%4===0)packets.push({time,at:time+delay+170,state});}

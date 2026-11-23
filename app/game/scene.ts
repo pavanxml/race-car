@@ -8,6 +8,8 @@ import {DriverSteering,DEFAULT_SENSITIVITY} from './driver-controls';
 import {RaceCamera,CAMERA_VIEWS} from './camera';
 import {powertrain} from './powertrain';
 import {RemoteCar,type RemoteSample} from './remote-car';
+import {DriveInput} from './drive-input';
+import {layoutDriverLabels,type DriverLabel} from './driver-labels';
 import {freezeScenery} from './optimize';
 import {makeFormula as makeCar,showTireDamage} from './formula';
 import {prepareFormulaAssets} from './formula-model';
@@ -55,8 +57,8 @@ export class RaceEngine{
  sensitivity=DEFAULT_SENSITIVITY;private steering=new DriverSteering();private clock=new FixedStepClock();private cameraRig=new RaceCamera();private lastSpeed=0;private bodyPitch=0;private bodyRoll=0;private shadowElapsed=0;
  tires=new TireSet();pit=new PitStop();pitLane:PitLane;people:RacePeople;assist=false;steeringAxis:number|undefined;inputBlocked=false;serverOffset=0;private clockSynced=false;private networkSequence=Date.now()*1000;private resetId=0;
  renderer:THREE.WebGLRenderer;scene=new THREE.Scene();camera=new THREE.PerspectiveCamera(54,1,.035,1800);env:OutdoorLight;ready=false;disposed=false;warming:Promise<void>;trails:TireTrails;adaptive:AdaptiveResolution;camTarget=new THREE.Vector3();lookTarget=new THREE.Vector3();cameraYaw=0;lastView=-1;particleDummy=new THREE.Object3D();car:THREE.Group;curve:THREE.CatmullRomCurve3;points:THREE.Vector3[];length:number;sun:THREE.DirectionalLight;audio?:EngineAudio;
- input:Input={throttle:false,brake:false,left:false,right:false,drift:false,nitro:false};state:VehicleState={x:0,z:0,yaw:0,vx:0,vz:0,steer:0,nitro:100,speed:0,slip:0,boosting:false};tracker=new LapTracker();frame=0;observer:ResizeObserver;time=0;lastLap=0;bestLap=Infinity;drift=0;topSpeed=0;paused=false;done=false;cameraMode=0;countdown=5;lastFrame=0;hudTick=0;volume=.6;lastCameraToggle=0;
- ai:{car:THREE.Group;t:number;speed:number;name:string;lane:number;skill:number;tires:TireSet;pit:PitStop}[]=[];remote=new Map<string,{car:THREE.Group;motion:RemoteCar;speed:number;yaw:number;progress:number;name:string;label:HTMLDivElement;labelPoint:THREE.Vector3;lastStamp:number}>();smoke:THREE.InstancedMesh;smokeData:{x:number;y:number;z:number;life:number}[]=[];smokeIndex=0;
+ private controls=new DriveInput();input=this.controls.state;state:VehicleState={x:0,z:0,yaw:0,vx:0,vz:0,steer:0,nitro:100,speed:0,slip:0,boosting:false};tracker=new LapTracker();frame=0;observer:ResizeObserver;time=0;lastLap=0;bestLap=Infinity;drift=0;topSpeed=0;paused=false;done=false;cameraMode=0;countdown=5;lastFrame=0;hudTick=0;volume=.6;lastCameraToggle=0;
+ ai:{car:THREE.Group;t:number;speed:number;name:string;lane:number;skill:number;tires:TireSet;pit:PitStop}[]=[];remote=new Map<string,{car:THREE.Group;motion:RemoteCar;speed:number;yaw:number;progress:number;name:string;label:HTMLDivElement;labelPoint:THREE.Vector3;lastStamp:number;lastSeen:number}>();smoke:THREE.InstancedMesh;smokeData:{x:number;y:number;z:number;life:number}[]=[];smokeIndex=0;
  constructor(public host:HTMLElement,public config:RaceConfig,public model:Car,public owned:OwnedCar,public quality:string,public onHUD:(hud:HUD)=>void,public onFinish:(result:RaceResult)=>void){
  this.renderer=rendererFor(host,quality);this.adaptive=new AdaptiveResolution(this.renderer,quality);quality=graphicsPreset(quality,deviceProfile());this.quality=quality;this.renderer.shadowMap.autoUpdate=false;this.renderer.shadowMap.needsUpdate=true;const track=TRACKS.find(t=>t.id===config.track)!;this.renderer.toneMappingExposure=track.theme==='neon'?1.02:.9;this.env=new OutdoorLight(this.renderer,this.scene,track,quality);this.curve=trackCurve(track);this.length=this.curve.getLength();this.points=this.curve.getSpacedPoints(700);this.sun=trackWorld(this.scene,track,this.curve,quality);if(!deviceProfile().mobile)this.sun.castShadow=true;this.pitLane=new PitLane(this.curve);this.pitLane.build(this.scene);freezeScenery(this.scene);this.people=new RacePeople(this.scene,this.pitLane);this.car=makeCar(model,owned.color);this.scene.add(this.car);this.trails=new TireTrails(this.scene);
  const grid=config.mode==='multi'?(config.grid??0):0;const startT=grid*.0035;const p=this.curve.getPointAt(startT),d=this.curve.getTangentAt(startT);this.state.x=p.x;this.state.z=p.z;this.state.yaw=Math.atan2(-d.x,-d.z);if(config.mode==='multi'){this.state.x+=-d.z*(grid%2?3:-3);this.state.z+=d.x*(grid%2?3:-3);}this.cameraYaw=this.state.yaw;this.lookTarget.set(this.state.x,1,this.state.z);this.tracker.last=startT;this.people.update(0,this.pit,new THREE.Vector3(this.state.x,0,this.state.z));
@@ -71,28 +73,35 @@ export class RaceEngine{
  cycleCamera(){this.cameraMode=(this.cameraMode+1)%CAMERA_VIEWS.length;}
  unlockAudio(){if(!this.audio)try{this.audio=new EngineAudio(this.volume);}catch{}}
  keyDown=(e:KeyboardEvent)=>{if(this.paused||this.done||this.inputBlocked)return;if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space','ShiftLeft','ShiftRight','KeyW','KeyA','KeyS','KeyD','KeyC','KeyR','KeyP'].includes(e.code)){e.preventDefault();this.unlockAudio();}this.setKey(e.code,true);if(e.code==='KeyC'&&!e.repeat)this.cycleCamera();if(e.code==='KeyR'&&!e.repeat)this.reset();if(e.code==='KeyP'&&!e.repeat)this.pit.request();};keyUp=(e:KeyboardEvent)=>this.setKey(e.code,false);
- setKey(code:string,value:boolean){const map:Record<string,keyof Input>={ArrowUp:'throttle',KeyW:'throttle',ArrowDown:'brake',KeyS:'brake',ArrowLeft:'left',KeyA:'left',ArrowRight:'right',KeyD:'right',Space:'drift',ShiftLeft:'nitro',ShiftRight:'nitro'};if(map[code])this.input[map[code]]=value;}
- blur=()=>{this.steering.reset();Object.keys(this.input).forEach(k=>this.input[k as keyof Input]=false);};
+ setKey(code:string,value:boolean){const map:Record<string,keyof Input>={ArrowUp:'throttle',KeyW:'throttle',ArrowDown:'brake',KeyS:'brake',ArrowLeft:'left',KeyA:'left',ArrowRight:'right',KeyD:'right',Space:'drift',ShiftLeft:'nitro',ShiftRight:'nitro'};if(map[code])this.setControl(map[code],`key:${code}`,value);}
+ setControl(control:keyof Input,source:string,value:boolean){this.controls.set(control,source,value);}
+ blur=()=>{this.steering.reset();this.controls.clear();};
  reset(){if(this.pit.active||this.done)return;this.resetId++;this.steering.reset();this.state.steer=0;this.state.reverseHold=0;this.state.reversing=false;const t=this.tracker.last,p=this.curve.getPointAt(t),d=this.curve.getTangentAt(t);this.state.x=p.x;this.state.z=p.z;this.state.yaw=Math.atan2(-d.x,-d.z);this.state.vx=this.state.vz=this.state.speed=0;this.cameraYaw=this.state.yaw;this.lastView=-1;this.cameraRig.reset();this.lastSpeed=0;}
  syncStart(startsAt:number|null,serverNow:number,sentAt:number){if(Number.isFinite(serverNow)){const offset=serverNow-(sentAt+Date.now())/2;this.serverOffset=this.clockSynced?THREE.MathUtils.lerp(this.serverOffset,offset,.15):offset;this.clockSynced=true;}if(startsAt)this.config.startsAt=startsAt;}
  get networkState(){return {sequence:++this.networkSequence,sampledAt:Date.now()+this.serverOffset,resetId:this.resetId,compound:this.tires.compound,lift:this.pit.phase==='service'?.12:0,reversing:!!this.state.reversing,boosting:this.state.boosting,ready:this.ready&&!this.inputBlocked,punctures:this.tires.punctures,steer:this.state.steer,vx:this.state.vx,vz:this.state.vz,x:this.state.x,z:this.state.z,yaw:this.state.yaw,progress:Math.max(0,this.tracker.progress),speed:this.state.speed,finished:this.done};}
- setPeers(peers:{id:string;online:boolean;car:string;color:string;name:string;updated:number;state:RemoteSample&{progress:number}}[],me:string){
- const present=new Set(peers.filter(p=>p.id!==me&&p.online).map(p=>p.id));
- for(const [id,entry] of this.remote)if(!present.has(id)){entry.label.remove();this.scene.remove(entry.car);const unused=new THREE.Scene();unused.add(entry.car);disposeScene(unused);this.remote.delete(id);}
+ setPeers(peers:{id:string;online:boolean;car:string;color:string;name:string;updated:number;state:RemoteSample&{progress:number;left?:boolean}}[],me:string){
  const received=performance.now(),serverNow=Date.now()+this.serverOffset;
+ const present=new Map(peers.filter(p=>p.id!==me).map(p=>[p.id,p]));
+ for(const [id,entry] of this.remote){
+  const peer=present.get(id);
+  if(peer?.online&&!peer.state.left)entry.lastSeen=received;
+  // One missing snapshot must not destroy an overtaking car or its name.
+  // Explicit departures still leave immediately; lost connections get a grace period.
+  if(peer?.state.left||received-entry.lastSeen>5000){entry.label.remove();this.scene.remove(entry.car);const unused=new THREE.Scene();unused.add(entry.car);disposeScene(unused);this.remote.delete(id);}
+ }
  for(const p of peers){
-  if(p.id===me||!p.online||![p.state.x,p.state.z,p.state.yaw].every(Number.isFinite))continue;
+  if(p.id===me||!p.online||p.state.left||![p.state.x,p.state.z,p.state.yaw].every(Number.isFinite))continue;
   let entry=this.remote.get(p.id);
   if(!entry){
    const model=CARS.find(c=>c.id===p.car)??CARS[0],car=makeCar(model,p.color,'remote');
    car.position.set(p.state.x,.025,p.state.z);car.rotation.y=p.state.yaw;this.scene.add(car);
-   const label=document.createElement('div');label.className='multiplayer-driver-label';label.textContent=p.name;label.style.setProperty('--driver-color',/^#[0-9a-f]{6}$/i.test(p.color)?p.color:'#e9eef5');label.style.display='none';this.host.appendChild(label);
-   entry={car,motion:new RemoteCar(),speed:0,yaw:p.state.yaw,progress:0,name:p.name,label,labelPoint:new THREE.Vector3(),lastStamp:0};this.remote.set(p.id,entry);
+   const label=document.createElement('div');label.className='multiplayer-driver-label';label.textContent=p.name;label.title=p.name;label.style.setProperty('--driver-color',/^#[0-9a-f]{6}$/i.test(p.color)?p.color:'#e9eef5');label.style.display='none';this.host.appendChild(label);
+   entry={car,motion:new RemoteCar(),speed:0,yaw:p.state.yaw,progress:0,name:p.name,label,labelPoint:new THREE.Vector3(),lastStamp:0,lastSeen:received};this.remote.set(p.id,entry);
   }
   const stamp=p.state.sampledAt??p.updated;
   if(Number.isFinite(stamp)&&stamp>entry.lastStamp){entry.motion.push(p.state,received-(serverNow-stamp),received);entry.lastStamp=stamp;}
   entry.speed=p.state.finished?0:p.state.speed;entry.yaw=p.state.yaw;entry.progress=p.state.progress;
-  if(entry.name!==p.name){entry.name=p.name;entry.label.textContent=p.name;}
+  if(entry.name!==p.name){entry.name=p.name;entry.label.textContent=p.name;entry.label.title=p.name;}
  }
  }
 
@@ -118,10 +127,14 @@ export class RaceEngine{
  if(this.car.userData.compound!==this.tires.compound){this.car.traverse(o=>{if(o instanceof THREE.Mesh){const m=o.material as THREE.MeshStandardMaterial;if(m.userData.compoundRing)m.color.set(COMPOUNDS[this.tires.compound].color);}});this.car.userData.compound=this.tires.compound;}
  this.cameraRig.update(s,this.cameraMode,this.camera.aspect,motionDt,this.pit.phase==='service',this.bodyPitch,this.bodyRoll);this.camera.position.copy(this.cameraRig.position);this.camera.up.set(0,1,0);this.camera.lookAt(this.cameraRig.target);this.camera.rotateZ(this.cameraRig.roll);if(Math.abs(this.camera.fov-this.cameraRig.fov)>.01){this.camera.fov=this.cameraRig.fov;this.camera.updateProjectionMatrix();}
  this.camera.updateMatrixWorld();
- for(const e of this.remote.values()){
+ const labels:DriverLabel[]=[];
+ for(const [id,e] of this.remote){
   const distance=e.car.position.distanceTo(this.car.position),point=e.labelPoint.copy(e.car.position);point.y+=1.65;point.project(this.camera);
-  const visible=e.car.visible&&distance<160&&point.z>-1&&point.z<1&&Math.abs(point.x)<.98&&Math.abs(point.y)<.95;
-  e.label.style.display=visible?'block':'none';if(visible){e.label.style.left=`${(point.x+1)*.5*this.host.clientWidth}px`;e.label.style.top=`${(1-point.y)*.5*this.host.clientHeight}px`;e.label.style.opacity=String(Math.min(1,(170-distance)/30));}
+  e.label.style.display='none';
+  if(e.car.visible)labels.push({id,x:point.x,y:point.y,z:point.z,distance,width:Math.min(155,e.name.length*8+22)});
+ }
+ for(const label of layoutDriverLabels(labels,this.host.clientWidth,this.host.clientHeight)){
+  const style=this.remote.get(label.id)!.label.style;style.display='block';style.left=`${label.x}px`;style.top=`${label.y}px`;style.width=`${label.width}px`;style.opacity=String(label.opacity);
  }
  const shadowStep=104/this.sun.shadow.mapSize.x,sx=Math.round(s.x/shadowStep)*shadowStep,sz=Math.round(s.z/shadowStep)*shadowStep;this.sun.position.set(sx-120,160,sz-100);this.sun.target.position.set(sx,0,sz);this.sun.target.updateMatrixWorld();const dummy=this.particleDummy;let smokeChanged=false;this.smokeData.forEach((p,i)=>{if(p.life<=0)return;smokeChanged=true;p.life=Math.max(0,p.life-dt*.7);dummy.position.set(p.x,p.y+(1-p.life)*2,p.z);dummy.scale.setScalar(p.life>0?(1-p.life)*3+.4:0);dummy.updateMatrix();this.smoke.setMatrixAt(i,dummy.matrix);});if(smokeChanged)this.smoke.instanceMatrix.needsUpdate=true;
  this.audio?.update(s.speed,this.input.throttle&&!this.paused,this.paused?0:s.slip,s.boosting&&!this.paused,this.paused||this.done?0:this.volume);if(this.audio&&this.pit.phase==='service'&&!this.paused){const gun=this.pit.service>.65&&this.pit.service<1.05||this.pit.service>2.2&&this.pit.service<2.7;this.audio.noiseGain.gain.setTargetAtTime(gun?this.volume*.2:0,this.audio.ctx.currentTime,.02);}if(!this.paused&&!this.done&&this.countdown===0)this.adaptive.sample(rawDt);else this.adaptive.reset();const water=this.scene.userData.water as THREE.Mesh<THREE.PlaneGeometry,THREE.MeshPhysicalMaterial>|undefined;if(water?.material.normalMap)water.material.normalMap.offset.x=now*.000001;this.shadowElapsed+=dt;const shadowRate=this.adaptive.constrained?10:this.quality==='high'?60:30;if(this.sun.castShadow&&this.shadowElapsed>=1/shadowRate){this.renderer.shadowMap.needsUpdate=true;this.shadowElapsed=0;}this.renderer.render(this.scene,this.camera);
