@@ -18,6 +18,12 @@ test('turning cannot create kinetic energy while coasting',()=>{
  const s={...state(),vz:-55,speed:55};let previous=s.speed;
  for(let i=0;i<240;i++){stepVehicle(s,controls({left:true}),spec,1/120);assert.ok(s.speed<=previous+1e-9);previous=s.speed;}
 });
+
+test('the online race menu holds the car stopped instead of selecting reverse',()=>{
+ const s={...state(),reverseHold:1};
+ for(let i=0;i<360;i++)stepVehicle(s,controls({brake:true}),{...spec,allowReverse:false},1/120);
+ assert.equal(s.speed,0);assert.equal(s.z,0);assert.equal(s.reversing,false);
+});
 test('nitro trades reservoir for higher acceleration and refills',()=>{const normal=run(state(),controls({throttle:true}),4);const boosted=run(state(),controls({throttle:true,nitro:true}),4);assert(boosted.speed>normal.speed);assert(boosted.nitro<20);const before=boosted.nitro;run(boosted,controls(),3);assert(boosted.nitro>before);assert(boosted.nitro<=100);});
 test('drifting preserves more lateral slip than normal cornering',()=>{const a=run(state(),controls({throttle:true}),6),b={...a};run(a,controls({throttle:true,left:true}),1);run(b,controls({throttle:true,left:true,drift:true}),1);assert(b.slip>a.slip*1.5);assert(b.x<0);});
 test('integration remains consistent across frame steps',()=>{const a=run(state(),controls({throttle:true,right:true}),5,1/120),b=run(state(),controls({throttle:true,right:true}),5,1/240);assert(Math.hypot(a.x-b.x,a.z-b.z)<1);assert(Math.abs(a.speed-b.speed)<.3);});

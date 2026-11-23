@@ -22,6 +22,9 @@ test('licensed Formula assets retain real scale, independent moving parts and ow
   assert.ok(car.userData.assetReady&&race.userData.assetReady);
   const bounds=new THREE.Box3().setFromObject(car),size=bounds.getSize(new THREE.Vector3());
   assert.ok(size.x>2&&size.x<2.03&&size.z>5.49&&size.z<5.52,'dequantizing preserves the original full-size body');
+  const opponent=buildFormulaModel({id:'inferno'},'#f07819','remote'),opponentSize=new THREE.Box3().setFromObject(opponent).getSize(new THREE.Vector3());
+  assert.ok(opponentSize.distanceTo(size)<.02,'online opponents use the same full-size high-detail body as the local car');
+  assert.ok(opponent.getObjectByName('asset-steering'),'opponent steering remains animated');
   const wheels=car.children.filter(node=>node.name.endsWith('-wheel'));
   assert.equal(wheels.length,4);assert.deepEqual(wheels.map(w=>w.userData.tireIndex).sort(),[0,1,2,3]);
   for(const wheel of wheels){

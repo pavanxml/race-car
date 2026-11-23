@@ -3,6 +3,7 @@ import {mergeGeometries} from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type {Car} from './data';
 import {contactShadow} from './rendering';
 import {RaceDriver} from './driver';
+import {addCarBranding} from './car-branding';
 import {buildFormulaModel,formulaAssetsReady} from './formula-model';
 
 function mesh(geo:THREE.BufferGeometry,mat:THREE.Material,x=0,y=0,z=0){const m=new THREE.Mesh(geo,mat);m.position.set(x,y,z);m.castShadow=true;m.receiveShadow=true;return m;}
@@ -33,7 +34,7 @@ function rod(a:THREE.Vector3,b:THREE.Vector3,r:number,mat:THREE.Material){const 
 function tube(points:number[][],radius:number,mat:THREE.Material){const path=new THREE.CatmullRomCurve3(points.map(p=>new THREE.Vector3(...p as [number,number,number])));return mesh(new THREE.TubeGeometry(path,40,radius,8,false),mat);}
 function decal(text:string,color='#f5f6f0',bg='transparent',width=512,height=128){const c=document.createElement('canvas');c.width=width;c.height=height;const ctx=c.getContext('2d')!;if(bg!=='transparent'){ctx.fillStyle=bg;ctx.fillRect(0,0,width,height);}ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle=color;ctx.font=`italic 800 ${Math.floor(height*.7)}px Arial`;ctx.fillText(text,width/2,height/2,width*.92);const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=4;return new THREE.MeshStandardMaterial({map:t,transparent:true,roughness:.5,metalness:.15,depthWrite:false,side:THREE.DoubleSide});}
 function combine(group:THREE.Group){const buckets=new Map<THREE.Material,THREE.Mesh[]>();for(const child of [...group.children]){if(child instanceof THREE.Mesh&&!child.name&&!Array.isArray(child.material)){const list=buckets.get(child.material)||[];list.push(child);buckets.set(child.material,list);}}for(const [mat,items] of buckets){if(items.length<2)continue;const geometries=items.map(o=>{o.updateMatrix();const copy=o.geometry.clone().applyMatrix4(o.matrix);if(!copy.index)return copy;const expanded=copy.toNonIndexed();copy.dispose();return expanded;});const merged=mergeGeometries(geometries,false);geometries.forEach(g=>g.dispose());if(!merged)continue;items.forEach(o=>{group.remove(o);o.geometry.dispose();});const m=mesh(merged,mat);group.add(m);}}
-export function makeFormula(car:Car,color:string,detail:'full'|'race'='full'){
+export function makeFormula(car:Car,color:string,detail:'full'|'race'|'remote'='full'){
  const g=new THREE.Group();g.scale.x=.9;
  const paint=new THREE.MeshPhysicalMaterial({color:new THREE.Color(color).multiplyScalar(.72),metalness:.38,roughness:.26,clearcoat:.65,clearcoatRoughness:.15,envMapIntensity:.6});
  paint.name='car-paint';
@@ -141,11 +142,12 @@ function discardParts(group:THREE.Object3D,retained:THREE.Object3D){
  group.traverse(o=>{if(o instanceof THREE.Mesh){geometry.add(o.geometry);for(const m of Array.isArray(o.material)?o.material:[o.material]){materials.add(m);for(const value of Object.values(m))if(value instanceof THREE.Texture)textures.add(value);}}});
  geometry.forEach(x=>{if(!keepGeometry.has(x))x.dispose();});materials.forEach(x=>{if(!keepMaterial.has(x))x.dispose();});textures.forEach(x=>{if(!keepTexture.has(x))x.dispose();});
 }
-async function installDetailedFormula(car:THREE.Group,spec:Car,detail:'full'|'race'){
+async function installDetailedFormula(car:THREE.Group,spec:Car,detail:'full'|'race'|'remote'){
  try{
   await formulaAssetsReady();await car.userData.driver?.ready;
   if(car.userData.modelDisposed)return;
   const asset=buildFormulaModel(spec,car.userData.liveryColor,detail);if(!asset)throw new Error('Formula model unavailable');
+  addCarBranding(asset,spec);
   const cockpit=new THREE.Group();cockpit.name='driver-cockpit';cockpit.scale.setScalar(.83);cockpit.position.z=-.316;
   for(const child of [...car.children])if(['seated-driver','driver-head','driver-wheel'].includes(child.name)||child.name.startsWith('fallback-driver-'))cockpit.add(child);
   const steering=asset.getObjectByName('asset-steering');
@@ -157,7 +159,7 @@ async function installDetailedFormula(car:THREE.Group,spec:Car,detail:'full'|'ra
   }
   const old=new THREE.Group();for(const child of [...car.children])old.add(child);discardParts(old,cockpit);
   car.scale.setScalar(1);for(const child of [...asset.children])car.add(child);
-  if(detail==='full')for(const wheel of car.children)if(wheel.userData.tireIndex!==undefined){const ringMaterial=new THREE.MeshStandardMaterial({color:0xff5058,roughness:.7});ringMaterial.userData.compoundRing=true;const ring=new THREE.Mesh(new THREE.TorusGeometry(.29,.0055,6,48),ringMaterial);ring.rotation.y=Math.PI/2;ring.position.x=Math.sign(wheel.position.x)*.178;wheel.add(ring);}
+  if(detail!=='race')for(const wheel of car.children)if(wheel.userData.tireIndex!==undefined){const ringMaterial=new THREE.MeshStandardMaterial({color:0xff5058,roughness:.7});ringMaterial.userData.compoundRing=true;const ring=new THREE.Mesh(new THREE.TorusGeometry(.29,.0055,6,48),ringMaterial);ring.rotation.y=Math.PI/2;ring.position.x=Math.sign(wheel.position.x)*.178;wheel.add(ring);}
 
   if(detail==='full')car.add(cockpit);else discardParts(cockpit,new THREE.Group());car.add(contactShadow());car.userData.assetStatus='detailed';car.userData.wheelRadius=.36;
  }catch(error){car.userData.assetStatus='fallback';console.warn('Detailed Formula asset could not load',error);}

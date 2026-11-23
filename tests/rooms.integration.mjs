@@ -26,6 +26,13 @@ check(r.data.room.status==='racing'&&startsAt>Date.now(),'both ready devices rec
 r=await a.send({action:'poll',code});check(r.data.room.starts_at===startsAt&&Number.isFinite(r.data.serverNow),'both clients receive the same start and server clock');
 r=await a.send({action:'state',code,state:{...state,x:35,z:-42,speed:28,vx:4,vz:-27,punctures:4,progress:.1}});
 r=await b.send({action:'poll',code});check(r.data.peers.find(p=>p.id===aId).state.x===35&&r.data.peers.find(p=>p.id===aId).state.vz===-27&&r.data.peers.find(p=>p.id===aId).state.punctures===4,'host movement, velocity and puncture reach friend two');
+const captured=Date.now()-120;
+r=await a.send({action:'state',code,state:{...state,x:36,z:-44,speed:28,vx:4,vz:-27,sequence:20,sampledAt:captured,compound:'hard',reversing:true,boosting:true,lift:.12,resetId:2}});
+const latest=r.data.peers.find(p=>p.id===aId).state;check(latest.sampledAt===captured&&latest.sequence===20,'source timing survives the relay instead of using the polling time');
+check(latest.compound==='hard'&&latest.reversing&&latest.boosting&&latest.lift===.12&&latest.resetId===2,'other clients receive tyre, reverse, DRS, pit lift and reset state');
+await a.send({action:'state',code,state:{...state,x:-90,sequence:19,sampledAt:captured-100}});
+r=await b.send({action:'poll',code});check(r.data.peers.find(p=>p.id===aId).state.x===36,'late packets cannot move an opponent backwards');
+await a.send({action:'poll',code});r=await b.send({action:'poll',code});check(r.data.peers.find(p=>p.id===aId).state.sampledAt===captured,'heartbeats do not turn old positions into fresh movement');
 await b.send({action:'state',code,state:{...state,x:32,z:-39,speed:25,progress:.09}});
 r=await a.send({action:'poll',code});check(r.data.peers.find(p=>p.id===bId).state.x===32&&r.data.room.starts_at===startsAt,'friend two movement reaches host without resetting start');
 r=await b.send({action:'state',code,state:{...state,speed:-1}});check(r.status===400,'invalid movement is rejected');

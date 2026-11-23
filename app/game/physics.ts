@@ -1,6 +1,6 @@
 export type Input={throttle:boolean;brake:boolean;left:boolean;right:boolean;drift:boolean;nitro:boolean};
 export type VehicleState={x:number;z:number;yaw:number;vx:number;vz:number;steer:number;nitro:number;speed:number;slip:number;boosting:boolean;reverseHold?:number;reversing?:boolean};
-export type VehicleSpec={steering?:number;maxSpeed:number;acceleration:number;grip:number;nitroCapacity:number};
+export type VehicleSpec={steering?:number;allowReverse?:boolean;maxSpeed:number;acceleration:number;grip:number;nitroCapacity:number};
 // Match the rendered road, curbs, runoff and safety rail (metres from centre).
 export const TRACK_EDGE={paint:8.7,road:9,curb:9.8,runoff:10.7,barrier:10.9,carHalfWidth:.9};
 export function applyTrackBoundary(s:VehicleState,offset:number,nx:number,nz:number,dt:number){
@@ -32,7 +32,7 @@ export function stepVehicle(s:VehicleState,input:Input,spec:VehicleSpec,dt:numbe
  const max=spec.maxSpeed*(boost?1.19:1);
  let force=input.throttle?spec.acceleration*(1-Math.max(0,longitudinal)/max*.65)*(boost?1.65:1):0;
  force-=Math.sign(longitudinal)*(0.4+longitudinal*longitudinal*.0009);
- s.reverseHold=input.brake&&!input.throttle&&longitudinal<.5?(s.reverseHold??0)+dt:0;
+ s.reverseHold=spec.allowReverse!==false&&input.brake&&!input.throttle&&longitudinal<.5?(s.reverseHold??0)+dt:0;
  const reversing=input.brake&&!input.throttle&&(s.reverseHold??0)>.4;
  if(input.brake)force+=reversing?-spec.acceleration*.55:-Math.sign(longitudinal)*25;
  if(input.drift)force-=Math.sign(longitudinal)*1.1;

@@ -29,8 +29,8 @@ test('four distinct camera mounts switch and reset immediately without sweeping 
 });
 test('network motion interpolates turning and limits extrapolation after packet loss',()=>{
  const remote=new RemoteCar();remote.push({x:0,z:0,yaw:3.1,speed:30,vx:10,vz:0},1000);remote.push({x:2,z:0,yaw:-3.1,speed:30,vx:10,vz:0},1200);
- const mid=remote.sample(1280);assert.ok(Math.abs(mid.x-1)<1e-8);assert.ok(Math.abs(Math.abs(mid.yaw)-Math.PI)<.01,'rotation crosses the short arc');
- assert.ok(remote.sample(10000).x<=3.61,'a stalled connection cannot drive indefinitely');
+ const mid=remote.sample(1280);assert.ok(mid.x>2&&mid.x<2.5,'a passing car is predicted near the latest position');assert.ok(Math.abs(Math.atan2(Math.sin(mid.yaw-3.1),Math.cos(mid.yaw-3.1)))<.2,'rotation crosses the short arc');
+ assert.ok(remote.sample(10000).x<=7.01,'a stalled connection cannot drive indefinitely');
  remote.push({x:100,z:100,yaw:0,speed:0,finished:true},1300);assert.equal(remote.sample(1400).x,100,'reset teleports discard old interpolation');
 });
 test('onboard framing keeps the wheel visible and the TV camera includes the helmet',()=>{
