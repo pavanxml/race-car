@@ -2,6 +2,12 @@
 
 A Formula-style browser racing game built with React, Three.js, Vinext and a Cloudflare Worker with D1 storage.
 
+## Windows and Android apps
+
+The installed apps bundle the same game engine and assets for offline solo racing, with device-local saves and online rooms connected to the hosted website. Download versioned Windows x64 installers and signed Android APKs from [GitHub Releases](https://github.com/pavanxml/race-car/releases). Read each release's validation notes before distributing it.
+
+See [installation and controls](docs/INSTALL.md) and [build, signing and WSL release instructions](docs/BUILDING.md). Native app source is in `native/`; packaging and release commands are in `scripts/`. Installers are release assets and are excluded from the Git source history.
+
 ## Racing
 
 - Six original teams, configurable liveries, full-size Formula models and animated drivers.
