@@ -14,7 +14,7 @@ From WSL on this development laptop, you can invoke the Windows toolchain while
 keeping Windows dependencies and the existing Android signing configuration:
 
 ```sh
-cd "/mnt/c/Users/Admin/Desktop/race car/apex-racing"
+cd "/mnt/c/Users/Admin/Desktop/race-car"
 powershell.exe -NoProfile -Command '
 $env:JAVA_HOME = "C:\Program Files\Eclipse Adoptium\jdk-21.0.8.9-hotspot"
 npm.cmd run build:windows
@@ -28,7 +28,7 @@ exit $LASTEXITCODE
 
 Use the installed JDK 21 path for a different computer. Commit source changes
 before preparing the release manifest. To push source without publishing:
-`git push github main`. The publishing command below uploads the installers.
+`git push origin main`. The publishing command below uploads the installers.
 
 ## Build and validate
 
@@ -54,7 +54,7 @@ The website retains its existing Sites project in `.openai/hosting.json`. Buildi
 First install GitHub CLI in WSL if `gh --version` is unavailable. Sign in as `pavanxml` or another account with write access to `pavanxml/race-car`. Use the HTTPS Git credential setup offered by GitHub CLI.
 
 ```sh
-cd "/mnt/c/Users/Admin/Desktop/race car/apex-racing"
+cd "/mnt/c/Users/Admin/Desktop/race-car"
 gh auth login --hostname github.com --git-protocol https --web
 gh auth setup-git
 node scripts/publish-release.mjs
