@@ -105,3 +105,24 @@
 @media(max-width:760px),(pointer:coarse),(max-height:540px){.race-screen .race-speed{left:auto;right:12px;top:94px;bottom:auto;transform:none;width:110px}.race-screen .speed-digits>strong{font-size:33px}}
 
 .multiplayer-driver-label{position:absolute;left:0;top:0;will-change:transform;contain:layout style;z-index:3;pointer-events:none;transform:translate(-50%,-100%);max-width:155px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:#101820dc;border:1px solid #ffffff40;border-left:3px solid var(--driver-color);border-radius:3px;padding:4px 8px;color:#fff;font:600 14px/1.25 Arial,sans-serif;box-shadow:0 2px 8px #0004;text-shadow:0 1px 2px #000;}
+
+/* Keep online traffic visible even when the compact HUD hides race details. */
+.race-screen.online-race .race-minimap{display:block!important;pointer-events:none;padding:8px 8px 22px;height:160px}
+.race-screen.online-race .race-minimap>span{margin-top:2px;font:10px var(--mono);white-space:nowrap}
+.race-radar{position:absolute;bottom:50px;left:50%;transform:translateX(-50%);width:180px;text-align:center;pointer-events:none;color:#fff}
+.race-radar>span{font:11px var(--mono);text-shadow:0 1px 3px #000}
+.race-radar>svg{display:block;width:110px;height:110px;margin:4px auto}
+.radar-nearest{min-height:40px;background:#101820cf;border-radius:4px}
+.radar-nearest:empty{background:none}
+.radar-nearest>div{display:flex;gap:5px;padding:4px 6px;text-align:left}
+.radar-nearest b{font-size:11px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;flex:1}
+.radar-nearest small{font:9px var(--mono);white-space:nowrap;align-self:center;color:#e1e9f2}
+@media(max-width:760px),(pointer:coarse),(max-height:540px){
+ .race-screen.online-race .race-minimap{left:168px;bottom:15px;width:92px;height:94px;padding:3px 3px 16px}
+ .race-screen.online-race .race-minimap>span{font-size:8px}
+ .race-radar{bottom:14px;width:142px}
+ .race-radar>svg{width:78px;height:78px;margin:2px auto}
+ .race-radar>span{font-size:10px}
+ .radar-nearest>div{padding:2px 4px}
+ .radar-nearest b{font-size:10px}.radar-nearest small{font-size:8px}
+}

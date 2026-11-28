@@ -3,6 +3,39 @@ import assert from 'node:assert/strict';
 import {RemoteCar} from '../app/game/remote-car.ts';
 
 const sample=(time,sequence)=>({x:3.3,z:24-60*time/1000,yaw:0,speed:60,vx:0,vz:-60,sequence,resetId:0});
+test('delayed HTTP room updates keep a passing car within one car length',()=>{
+ for(const [latency,cadence] of [[400,400],[800,800],[1200,1200]]){
+  const car=new RemoteCar(),packets=[];let previous=null,maxError=0;
+  for(let time=0;time<20000;time+=cadence)packets.push({time,at:time+latency,state:sample(time,time+1)});
+  for(let now=0;now<20000;now+=1000/60){
+   while(packets[0]?.at<=now){const p=packets.shift();car.push(p.state,p.time,now);}
+   const pose=car.sample(now);if(!pose||now<4000)continue;
+   maxError=Math.max(maxError,Math.abs(pose.z-sample(now,0).z));
+   if(previous)assert.ok(previous.z-pose.z>.8&&previous.z-pose.z<1.5,'the passing car keeps moving between replies');
+   previous=pose;
+  }
+  assert.ok(maxError<5,`${latency} ms transit / ${cadence} ms cadence: ${maxError} m behind`);
+ }
+});
+
+test('fresh sequences survive clock corrections but repeated packets cannot extend a disconnect',()=>{
+ const car=new RemoteCar();car.push(sample(1000,1),1000,1100);
+ car.push({...sample(1200,2),compound:'hard'},950,1300);
+ assert.equal(car.sample(1300).compound,'hard','new movement is accepted when the sender clock moves backwards');
+ for(let now=1400;now<8000;now+=100)car.push(sample(1000,1),1000,now);
+ const stopped=car.sample(8000);assert.equal(stopped.speed,0);assert.deepEqual(car.sample(9000),stopped);
+});
+
+test('slow room replies predict a bend instead of sending the opponent off the road',()=>{
+ const car=new RemoteCar(),speed=40,turn=.15,radius=speed/turn;
+ const state=time=>{const yaw=turn*time/1000;return {x:radius*(Math.cos(yaw)-1),z:-radius*Math.sin(yaw),yaw,speed,vx:-Math.sin(yaw)*speed,vz:-Math.cos(yaw)*speed,sequence:time+1,resetId:0};};
+ const packets=[];for(let time=0;time<30000;time+=1200)packets.push({time,at:time+800,state:state(time)});
+ for(let now=0;now<30000;now+=1000/60){
+  while(packets[0]?.at<=now){const p=packets.shift();car.push(p.state,p.time,now);}
+  const pose=car.sample(now);if(!pose||now<5000)continue;
+  const expected=state(now);assert.ok(Math.hypot(pose.x-expected.x,pose.z-expected.z)<4,'opponent stays near its real lane throughout the turn');
+ }
+});
 test('large corrections in the same race segment cannot teleport an opponent',()=>{
  const car=new RemoteCar();car.push(sample(0,1),0,0);let previous=car.sample(1000);
  car.push({...sample(1000,2),x:90},1000,1000);

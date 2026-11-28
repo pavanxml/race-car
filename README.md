@@ -19,6 +19,13 @@ See [installation and controls](docs/INSTALL.md) and [build, signing and WSL rel
 
 Opponent rendering combines surfaces, uses lighter distant models and reduces detail earlier in crowded packs. Multiplayer ignores old updates, predicts short gaps and eases position corrections over multiple frames. Actual frame rate depends on the device, browser and scene. Multiplayer uses HTTP polling and client-reported simulation; it is intended for casual racing rather than authoritative competitive racing.
 
+Online races keep the circuit map visible in compact layouts. Each racer has a
+numbered map badge and name; clustered badges separate with lines to their actual
+positions. The nearby-car radar shows traffic within 45 metres, including cars
+behind and alongside you. Motion prediction accounts for reply transit time and
+update cadence, so delayed HTTP replies do not immediately brake an overtaking
+car. Repeated packets still expire, and disconnected cars ease to a stop.
+
 ## Run locally (Windows, Linux or WSL)
 
 Use Node.js 24 and npm. Install dependencies inside the OS that will run the game; do not reuse Windows `node_modules` from WSL.
@@ -75,7 +82,7 @@ With the built local Worker running on port 8787:
 node tests/rooms.integration.mjs
 ```
 
-The room checks use independent local guest sessions, including a twelve-driver grid. Motion tests cover delayed, duplicated and reordered packets, turns, long gaps, resets and large corrections. Integration tests target local previews, not the published service.
+The room checks use independent local guest sessions, including a twelve-driver grid and movement delivery from every driver to every other driver. Motion tests cover 400–1,200 ms HTTP delays, duplicated and reordered packets, clock corrections, turns, long gaps, resets and large corrections. Map tests check twelve overlapping badges and relative left/right/ahead/behind positions. Integration tests target local previews, not the published service; they can also run against `npm run dev -- --port 8787` with an initialized local database.
 
 ## Project layout
 

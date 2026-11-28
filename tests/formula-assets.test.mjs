@@ -47,7 +47,17 @@ test('licensed Formula assets retain real scale, independent moving parts and ow
    const wheel=opponent.children.find(c=>c.name==='front-wheel');assert.ok(wheel.getObjectByName('tire-rubber'));assert.ok(wheel.getObjectByName('wheel-spin'));
    wheel.rotation.y=.3;wheel.getObjectByName('wheel-spin').rotation.x=1;opponent.updateMatrixWorld(true);assert.ok(opponent.getObjectByName('asset-steering'));assert.ok(opponent.getObjectByName('drs-wing'));
    opponent.traverse(o=>{if(o.isMesh)assert.equal(o.castShadow,false,'async opponents must not silently re-enable expensive shadows');});
-   addRacingDistanceLOD(opponent);updateRacingDistanceLOD(opponent,60**2);assert.equal(opponent.userData.distanceLOD.far.visible,true);assert.ok(opponent.userData.distanceLOD.near.every(p=>!p.visible));updateRacingDistanceLOD(opponent,50**2);assert.equal(opponent.userData.distanceLOD.far.visible,true,'hysteresis prevents flickering between car details');updateRacingDistanceLOD(opponent,40**2);assert.equal(opponent.userData.distanceLOD.far.visible,false);assert.ok(opponent.userData.distanceLOD.near.every(p=>p.visible));
+   // Online models finish loading after the root has already moved onto the circuit.
+   opponent.position.set(780,.025,-550);opponent.rotation.y=1.2;
+   addRacingDistanceLOD(opponent);
+   for(const yaw of [0,1.2,-2.8]){
+    opponent.position.x+=25;opponent.rotation.y=yaw;opponent.updateMatrixWorld(true);
+    const lod=opponent.userData.distanceLOD,nearBounds=new THREE.Box3();
+    for(const part of lod.near)nearBounds.union(new THREE.Box3().setFromObject(part,true));
+    const farBounds=new THREE.Box3().setFromObject(lod.far,true);
+    assert.ok(farBounds.min.distanceTo(nearBounds.min)<.01&&farBounds.max.distanceTo(nearBounds.max)<.01,'distant and nearby bodies follow the same world position without disappearing at a detail transition');
+   }
+   updateRacingDistanceLOD(opponent,60**2);assert.equal(opponent.userData.distanceLOD.far.visible,true);assert.ok(opponent.userData.distanceLOD.near.every(p=>!p.visible));updateRacingDistanceLOD(opponent,50**2);assert.equal(opponent.userData.distanceLOD.far.visible,true,'hysteresis prevents flickering between car details');updateRacingDistanceLOD(opponent,40**2);assert.equal(opponent.userData.distanceLOD.far.visible,false);assert.ok(opponent.userData.distanceLOD.near.every(p=>p.visible));
    const colors=opponent.getObjectByName('racing-surface').geometry.getAttribute('color');assert.ok(colors.count>100);assert.ok(colors.getX(0)!==colors.getX(colors.count-1)||colors.getY(0)!==colors.getY(colors.count-1),'team colors survive combining surfaces');
   }
   for(const category of ['materials','textures','geometries'])for(const item of owned[category])assert.ok(!otherOwned[category].has(item),`cars own independent ${category}`);

@@ -1,5 +1,5 @@
 export type RemoteSample={x:number;z:number;yaw:number;speed:number;vx?:number;vz?:number;steer?:number;punctures?:number;finished?:boolean;sequence?:number;sampledAt?:number;resetId?:number;reversing?:boolean;boosting?:boolean;compound?:'soft'|'medium'|'hard';lift?:number};
-type TimedSample=RemoteSample&{time:number};
+type TimedSample=RemoteSample&{time:number;receivedAt:number;predictionWindow:number};
 const clamp=(x:number,min:number,max:number)=>Math.max(min,Math.min(max,x));
 const angle=(x:number)=>Math.atan2(Math.sin(x),Math.cos(x));
 const DISPLAY_DELAY=60,FULL_PREDICTION=.75,BRAKE_TIME=1;
@@ -9,11 +9,21 @@ export class RemoteCar {
  private samples:TimedSample[]=[];
  private correction={x:0,z:0,yaw:0};
  private lastRender=0;
+ private intervals:number[]=[];
  push(sample:RemoteSample,time:number,receivedAt=time){
-  if(![sample.x,sample.z,sample.yaw,sample.speed,time].every(Number.isFinite))return;
+  if(![sample.x,sample.z,sample.yaw,sample.speed,time,receivedAt].every(Number.isFinite))return;
   const last=this.samples.at(-1);
-  if(last&&(time<=last.time||(sample.sequence!==undefined&&last.sequence!==undefined&&sample.sequence<=last.sequence)))return;
+  if(last){
+   if(sample.sequence!==undefined&&last.sequence!==undefined){
+    if(sample.sequence<=last.sequence)return;
+   }else if(time<=last.time)return;
+   // Clock synchronization may move sampledAt backwards. Sequence numbers,
+   // rather than wall clocks, determine whether an owner's movement is new.
+   if(time<=last.time)time=last.time+Math.max(1,receivedAt-last.receivedAt);
+  }
   const elapsed=last?(time-last.time)/1000:0;
+  if(elapsed>0&&elapsed<3){this.intervals.push(elapsed);if(this.intervals.length>6)this.intervals.shift();}
+  const predictionWindow=this.intervals.length?Math.max(FULL_PREDICTION,Math.min(2,Math.min(...this.intervals)*1.25)):FULL_PREDICTION;
   // A long network gap at racing speed is not itself a reset.
   const hasResetIds=sample.resetId!==undefined&&last?.resetId!==undefined;
   const reset=last&&(hasResetIds?sample.resetId!==last.resetId:Math.hypot(sample.x-last.x,sample.z-last.z)>Math.max(35,Math.max(last.speed,sample.speed)*elapsed*1.8+8));
@@ -23,7 +33,7 @@ export class RemoteCar {
   // let the bounded visual correction converge without sweeping across lanes.
   if(reset||correction)this.samples=[];
   if(reset)this.correction={x:0,z:0,yaw:0};
-  this.samples.push({...sample,time});if(this.samples.length>12)this.samples.shift();
+  this.samples.push({...sample,time,receivedAt,predictionWindow});if(this.samples.length>12)this.samples.shift();
   const after=this.pose(receivedAt);
   if(before&&after)this.correction={x:before.x-after.x,z:before.z-after.z,yaw:angle(before.yaw-after.yaw)};
   this.lastRender=receivedAt;
@@ -40,11 +50,16 @@ export class RemoteCar {
   const last=this.samples.at(-1)!,previous=this.samples.at(-2),age=Math.max(0,(time-last.time)/1000);
   // Short stalls keep racing speed; a longer disconnect eases to rest instead
   // of stopping the car and its wheels in a single frame.
-  const braking=clamp((age-FULL_PREDICTION)/BRAKE_TIME,0,1);
+  // A delayed HTTP reply is already old on arrival. Predict through that
+  // transit time, then allow the observed update cadence before braking.
+  // Only fresh samples extend this window; duplicated snapshots do not.
+  const transit=clamp((last.receivedAt-last.time)/1000,0,2);
+  const fullPrediction=transit+last.predictionWindow;
+  const braking=clamp((age-fullPrediction)/BRAKE_TIME,0,1);
   const velocityScale=last.finished?0:1-braking*braking*(3-2*braking);
-  const dt=last.finished?0:Math.min(age,FULL_PREDICTION)+BRAKE_TIME*(braking-braking**3+.5*braking**4);
+  const dt=last.finished?0:Math.min(age,fullPrediction)+BRAKE_TIME*(braking-braking**3+.5*braking**4);
   const gap=previous?(last.time-previous.time)/1000:0;
-  const turn=gap>.03&&gap<1.2?clamp(angle(last.yaw-previous!.yaw)/gap,-1.8,1.8):0;
+  const turn=gap>.03&&gap<3?clamp(angle(last.yaw-previous!.yaw)/gap,-1.8,1.8):0;
   const direction=last.reversing?-1:1,vx=last.vx??-Math.sin(last.yaw)*last.speed*direction,vz=last.vz??-Math.cos(last.yaw)*last.speed*direction;
   const theta=turn*dt,sinc=Math.abs(turn)>.001?Math.sin(theta)/turn:dt,cosc=Math.abs(turn)>.001?(1-Math.cos(theta))/turn:0;
   return {...last,x:last.x+vx*sinc+vz*cosc,z:last.z+vz*sinc-vx*cosc,yaw:last.yaw+theta,speed:last.speed*velocityScale};
