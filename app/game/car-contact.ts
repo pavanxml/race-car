@@ -20,30 +20,46 @@ export function carContact(a:CarBody,b:CarBody,tie=1){
 }
 
 /** The locally simulated car reacts to a physical opponent, including braking. */
-export function resolveCarContact(car:MovingCar,other:CarBody&{vx?:number;vz?:number},tie=1){
+export function resolveCarContact(car:MovingCar,other:CarBody&{vx?:number;vz?:number},tie=1,onImpact?:(closingSpeed:number)=>void){
  const contact=carContact(car,other,tie);if(!contact)return false;
  car.x+=contact.nx*(contact.depth+.002);car.z+=contact.nz*(contact.depth+.002);
  const closing=(car.vx-(other.vx??0))*contact.nx+(car.vz-(other.vz??0))*contact.nz;
- if(closing<0){car.vx-=closing*contact.nx;car.vz-=closing*contact.nz;}
+ if(closing<0){
+  onImpact?.(-closing);car.vx-=closing*contact.nx;car.vz-=closing*contact.nz;
+  const rx=Math.cos(car.yaw),rz=-Math.sin(car.yaw);
+  if(closing<-1.5&&Math.abs(contact.nx*rx+contact.nz*rz)<.65){
+   const lateral=(car.x-other.x)*rx+(car.z-other.z)*rz,forward=-(car.x-other.x)*Math.sin(car.yaw)-(car.z-other.z)*Math.cos(car.yaw);
+   const shove=Math.min(6,-closing*.16)*(Math.sign(lateral)||Math.sign(forward)||tie);car.vx+=rx*shove;car.vz+=rz*shove;
+  }
+ }
  car.speed=Math.hypot(car.vx,car.vz);return true;
 }
 
-/** Equal-mass contact for cars simulated together, with no artificial bounce. */
-export function resolveCarPair(a:MovingCar,b:MovingCar){
+/** Equal-mass contact. A rear/wing hit also deflects the cars sideways instead
+ * of leaving both glued nose-to-tail. The nudge uses energy lost in the impact.
+ */
+export function resolveCarPair(a:MovingCar,b:MovingCar,onImpact?:(closingSpeed:number)=>void){
  const contact=carContact(a,b);if(!contact)return false;
  const d=(contact.depth+.002)*.5;
  a.x+=contact.nx*d;a.z+=contact.nz*d;b.x-=contact.nx*d;b.z-=contact.nz*d;
  const closing=(a.vx-b.vx)*contact.nx+(a.vz-b.vz)*contact.nz;
- if(closing<0){const impulse=-closing*.5;a.vx+=contact.nx*impulse;a.vz+=contact.nz*impulse;b.vx-=contact.nx*impulse;b.vz-=contact.nz*impulse;}
+ if(closing<0){
+  onImpact?.(-closing);const impulse=-closing*.5;a.vx+=contact.nx*impulse;a.vz+=contact.nz*impulse;b.vx-=contact.nx*impulse;b.vz-=contact.nz*impulse;
+  const rx=Math.cos(b.yaw),rz=-Math.sin(b.yaw);
+  if(closing<-1.5&&Math.abs(contact.nx*rx+contact.nz*rz)<.65){
+   const side=Math.sign((b.x-a.x)*rx+(b.z-a.z)*rz)||1,shove=Math.min(6,-closing*.16)*side;
+   a.vx-=rx*shove;a.vz-=rz*shove;b.vx+=rx*shove;b.vz+=rz*shove;
+  }
+ }
  a.speed=Math.hypot(a.vx,a.vz);b.speed=Math.hypot(b.vx,b.vz);return true;
 }
 
 /** Brake early, then limit travel to the actual bumper gap at low speed. */
-export function trafficSpeed(speed:number,target:number,gap:number,leaderSpeed:number,dt:number){
+export function trafficSpeed(speed:number,target:number,gap:number,leaderSpeed:number,dt:number,acceleration=5,braking=18){
  const clearance=Math.max(0,gap-6.2);
- const safe=Number.isFinite(gap)?Math.min(Math.sqrt(leaderSpeed*leaderSpeed+2*10*clearance),leaderSpeed+clearance/Math.max(dt,.001)):target;
+ const safe=Number.isFinite(gap)?Math.min(Math.sqrt(leaderSpeed*leaderSpeed+2*(braking*.55)*clearance),leaderSpeed+clearance/Math.max(dt,.001)):target;
  const desired=Math.min(target,safe);
- const next=speed+Math.max(-18*dt,Math.min(5*dt,desired-speed));
+ const next=speed+Math.max(-braking*dt,Math.min(acceleration*dt,desired-speed));
  return Math.max(0,Math.min(next,Number.isFinite(gap)?leaderSpeed+clearance/Math.max(dt,.001):next));
 }
 

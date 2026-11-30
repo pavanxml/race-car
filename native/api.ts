@@ -3,7 +3,7 @@ import {OfflineProfile} from './offline-profile';
 
 export const installedApp=true;
 export const SERVER='https://apex-racing-unleashed-nov7.rakesh637413.chatgpt.site';
-export const shareBaseUrl=()=>SERVER;
+export const shareBaseUrl=()=>window.apexDesktop||Capacitor.isNativePlatform()?SERVER:window.location.origin;
 declare global{interface Window{apexDesktop?:{rooms(body:object):Promise<{status:number;data:any}>}}}
 let profile:OfflineProfile|undefined,room:{id:string;track:string;laps:number}|undefined;
 export async function gameApi(body?:object,path='game',signal?:AbortSignal):Promise<any>{

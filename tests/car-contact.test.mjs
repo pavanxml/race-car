@@ -17,7 +17,7 @@ test('a faster following car stops at the leading bumper instead of driving thro
   touched=resolveCarContact(follower,lead)||touched;
   assert.equal(carContact(follower,lead),null);assert.ok(follower.z>lead.z);
  }
- assert.ok(touched);assert.ok(follower.speed<=20.01);
+ assert.ok(touched);assert.ok(-follower.vz<=20.01,'contact removes the forward closing speed while allowing a sideways nudge');
 });
 
 test('prediction overlaps are separated without moving the local car',()=>{

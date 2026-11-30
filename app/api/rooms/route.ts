@@ -1,7 +1,8 @@
 import {env} from 'cloudflare:workers';
-import {CARS,TRACKS,circuitUnlocked} from '../../game/data';
+import {CARS,TRACKS} from '../../game/data';
 import {roomIdentity} from './identity';
 import {ROOM_CAPACITY,ROOM_LAPS} from '../../game/multiplayer';
+import {motionSignals} from '../../game/motion-signals';
 export const dynamic='force-dynamic';
 const json=(x:unknown,status=200,cookie:string|null=null)=>Response.json(x,{status,headers:{'Cache-Control':'no-store',...(cookie?{'Set-Cookie':cookie}:{})}});
 export async function POST(req:Request){let cookie:string|null=null;try{
@@ -15,7 +16,7 @@ export async function POST(req:Request){let cookie:string|null=null;try{
  if(b.action==='create'||b.action==='join'){if(CARS.some(c=>c.id===b.car))p.selected_car=b.car;if(/^#[0-9a-f]{6}$/i.test(b.color))p.color=b.color;}
  let code=String(b.code??'').trim().toUpperCase();
  if(b.action==='create'){
-  if(!TRACKS.some(t=>t.id===b.track))throw new Error('Invalid track');const progress=await db.prepare('SELECT career FROM profiles WHERE id=?').bind(id).first<{career:number}>();if(!circuitUnlocked(b.track,progress?.career??0))throw new Error('Circuit locked. Earn a top-3 championship finish to unlock it.');
+  if(!TRACKS.some(t=>t.id===b.track))throw new Error('Invalid track');
   code=crypto.randomUUID().slice(0,6).toUpperCase();
   await db.batch([
    db.prepare('INSERT INTO rooms (id,host,track,laps,status,created) VALUES (?,?,?,?,?,?)').bind(code,id,b.track,ROOM_LAPS.includes(b.laps)?b.laps:3,'waiting',now),
@@ -60,15 +61,15 @@ export async function POST(req:Request){let cookie:string|null=null;try{
   if(!['loading','racing'].includes(room.status))throw new Error('Room is not racing');
   const s=b.state;
   if(!s||![s.x,s.z,s.yaw,s.progress,s.speed].every(Number.isFinite)||Math.abs(s.x)>3000||Math.abs(s.z)>3000||s.speed<0||s.speed>160||s.progress<0||s.progress>6)throw new Error('Invalid car state');
-  const previous=JSON.parse(member.state),stale=Number.isSafeInteger(s.sequence)&&Number.isSafeInteger(previous.sequence)&&s.sequence<=previous.sequence,finished=previous.finished===true||s.finished===true;const state=JSON.stringify({sequence:Number.isSafeInteger(s.sequence)&&s.sequence>=0?s.sequence:undefined,sampledAt:Number.isFinite(s.sampledAt)?Math.max(now-5000,Math.min(now,s.sampledAt)):now,resetId:Number.isSafeInteger(s.resetId)&&s.resetId>=0?s.resetId:0,compound:['soft','medium','hard'].includes(s.compound)?s.compound:'soft',reversing:s.reversing===true,boosting:s.boosting===true,lift:Number.isFinite(s.lift)?Math.max(0,Math.min(.12,s.lift)):0,finishedAt:previous.finishedAt??(finished?now:null),x:s.x,z:s.z,yaw:s.yaw,progress:s.progress,speed:s.speed,vx:Number.isFinite(s.vx)?Math.max(-160,Math.min(160,s.vx)):0,vz:Number.isFinite(s.vz)?Math.max(-160,Math.min(160,s.vz)):0,steer:Number.isFinite(s.steer)?Math.max(-.6,Math.min(.6,s.steer)):0,punctures:Number.isInteger(s.punctures)?Math.max(0,Math.min(15,s.punctures)):0,ready:s.ready===true,finished});
+  const previous=JSON.parse(member.state),stale=Number.isSafeInteger(s.sequence)&&Number.isSafeInteger(previous.sequence)&&s.sequence<=previous.sequence,finished=previous.finished===true||s.finished===true;const state=JSON.stringify({realtime:s.realtime===1?1:0,sequence:Number.isSafeInteger(s.sequence)&&s.sequence>=0?s.sequence:undefined,sampledAt:Number.isFinite(s.sampledAt)?Math.max(now-5000,Math.min(now,s.sampledAt)):now,resetId:Number.isSafeInteger(s.resetId)&&s.resetId>=0?s.resetId:0,compound:['soft','medium','hard'].includes(s.compound)?s.compound:'soft',reversing:s.reversing===true,boosting:s.boosting===true,lift:Number.isFinite(s.lift)?Math.max(0,Math.min(.12,s.lift)):0,finishedAt:previous.finishedAt??(finished?now:null),x:s.x,z:s.z,yaw:s.yaw,progress:s.progress,speed:s.speed,vx:Number.isFinite(s.vx)?Math.max(-160,Math.min(160,s.vx)):0,vz:Number.isFinite(s.vz)?Math.max(-160,Math.min(160,s.vz)):0,steer:Number.isFinite(s.steer)?Math.max(-.6,Math.min(.6,s.steer)):0,punctures:Number.isInteger(s.punctures)?Math.max(0,Math.min(15,s.punctures)):0,ready:s.ready===true,finished});
   // Recheck the sequence in the write itself: a timed-out request may still finish after its retry.
   const sequence=Number.isSafeInteger(s.sequence)&&s.sequence>=0?s.sequence:null;
-  if(!stale)await db.prepare("UPDATE members SET state=json_patch(state,?),updated=? WHERE room_id=? AND user_id=? AND (? IS NULL OR COALESCE(json_extract(state,'$.sequence'),-1)<?)").bind(state,now,code,id,sequence,sequence).run();
+  if(!stale)await db.prepare("UPDATE members SET state=json_set(json_patch(state,?),'$.rtc',json(?)),updated=? WHERE room_id=? AND user_id=? AND (? IS NULL OR COALESCE(json_extract(state,'$.sequence'),-1)<?)").bind(state,JSON.stringify(motionSignals(s.rtc)),now,code,id,sequence,sequence).run();
  }else await db.prepare('UPDATE members SET updated=? WHERE room_id=? AND user_id=?').bind(now,code,id).run();
  // A disconnected client must not hold the entire loading grid indefinitely.
  if(room.status==='loading')await db.prepare('DELETE FROM members WHERE room_id=? AND updated<? AND user_id<>?').bind(code,now-45000,room.host).run();
  const rows=await db.prepare('SELECT user_id AS id,name,car,color,state,updated FROM members WHERE room_id=? ORDER BY user_id').bind(code).all<any>();
- const peers=rows.results.map(m=>{const state=JSON.parse(m.state);return {...m,state,online:!state.left&&now-m.updated<15000};});
+ const peers=rows.results.map(m=>{const state=JSON.parse(m.state);const signal=state.rtc?.[id];state.rtc=signal?{[id]:signal}:{};return {...m,state,online:!state.left&&now-m.updated<15000};});
  if(room.status==='loading'&&peers.length>=2&&peers.every(p=>p.online&&p.state.ready)){
   await db.prepare("UPDATE rooms SET status='racing',starts_at=? WHERE id=? AND status='loading'").bind(now+4000,code).run();
   room=await db.prepare('SELECT * FROM rooms WHERE id=?').bind(code).first<any>();

@@ -1,6 +1,35 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {RemoteCar} from '../app/game/remote-car.ts';
+import {stepVehicle} from '../app/game/physics.ts';
+
+test('live samples follow hard braking and direction changes while stale HTTP snapshots arrive',t=>{
+ const history=[],state={x:3,z:0,yaw:0,speed:45,vx:0,vz:-45,steer:0,nitro:100,boosting:false,slip:0};
+ for(let frame=0;frame<1800;frame++){
+  const t=frame/120;
+  stepVehicle(state,{throttle:t<6||t>8,brake:t>=6&&t<=8,left:false,right:false,drift:false,nitro:false},{maxSpeed:75,acceleration:10,grip:13,nitroCapacity:1,steering:t>3&&t<5?.5:t>=5&&t<6?-.5:0},1/120);
+  history.push({...state,sequence:frame+1,resetId:0});
+ }
+ const run=live=>{
+  const remote=new RemoteCar(),packets=[],errors=[];let previous;
+  for(let frame=0;frame<history.length;frame++){
+   const time=frame*1000/120;
+   if(frame%96===0)packets.push({time,at:time+800,state:history[frame]});
+   if(live&&frame%6===0)packets.push({time,at:time+[25,45,35,80][frame/6%4],state:history[frame],live:true});
+  }
+  packets.sort((a,b)=>a.at-b.at);
+  for(let frame=0;frame<history.length;frame+=2){
+   const now=frame*1000/120;while(packets[0]?.at<=now){const p=packets.shift();remote.push(p.state,p.time,p.at,p.live?15:60);}
+   const pose=remote.sample(now);if(!pose||now<1500)continue;
+   errors.push(Math.hypot(pose.x-history[frame].x,pose.z-history[frame].z));
+   if(live&&previous)assert.ok(Math.hypot(pose.x-previous.x,pose.z-previous.z)<1.6,'no packet-arrival jump during a normal render frame');previous=pose;
+  }
+  return errors.sort((a,b)=>a-b)[Math.floor(errors.length*.95)];
+ };
+ const fallbackError=run(false),liveError=run(true);
+ t.diagnostic(`95th-percentile position error: ${fallbackError.toFixed(2)} m with slow HTTP, ${liveError.toFixed(2)} m with live updates`);
+ assert.ok(liveError<2,`live lane error: ${liveError}`);assert.ok(liveError<fallbackError*.4,`live ${liveError} m versus delayed HTTP ${fallbackError} m`);
+});
 
 const sample=(time,sequence)=>({x:3.3,z:24-60*time/1000,yaw:0,speed:60,vx:0,vz:-60,sequence,resetId:0});
 test('delayed HTTP room updates keep a passing car within one car length',()=>{

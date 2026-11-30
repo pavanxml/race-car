@@ -1,11 +1,11 @@
 'use client';
 import {shareBaseUrl,installedApp} from '../platform/api';
 import type {ReactNode,CSSProperties} from 'react';
-import {CARS,TRACKS,circuitUnlocked} from '../game/data';
+import {CARS,TRACKS} from '../game/data';
 import {ROOM_CAPACITY,ROOM_LAPS} from '../game/multiplayer';
 import {Check,Copy,Flag,Users,LogOut} from 'lucide-react';
 
-type Props={room:any;busy:boolean;authenticated:boolean;name:string;setName:(s:string)=>void;track:string;setTrack:(s:string)=>void;career:number;laps:number;setLaps:(n:number)=>void;car:string;setCar:(s:string)=>void;paint:string;setPaint:(s:string)=>void;code:string;setCode:(s:string)=>void;preview:ReactNode;action:(action:string,extra?:object)=>Promise<void>;notice:(s:string)=>void};
+type Props={room:any;busy:boolean;authenticated:boolean;name:string;setName:(s:string)=>void;track:string;setTrack:(s:string)=>void;laps:number;setLaps:(n:number)=>void;car:string;setCar:(s:string)=>void;paint:string;setPaint:(s:string)=>void;code:string;setCode:(s:string)=>void;preview:ReactNode;action:(action:string,extra?:object)=>Promise<void>;notice:(s:string)=>void};
 export function MultiplayerLobby(p:Props){
  const room=p.room,peers=room?.peers??[],online=peers.filter((d:any)=>d.online),me=peers.find((d:any)=>d.id===room?.me),allReady=online.length>=2&&online.every((d:any)=>d.state.lobbyReady);
  const circuit=TRACKS.find(t=>t.id===(room?.room.track??p.track))??TRACKS[0];
@@ -16,8 +16,8 @@ export function MultiplayerLobby(p:Props){
  {!p.authenticated&&<label>DRIVER NAME<input value={p.name} maxLength={24} onChange={e=>p.setName(e.target.value)} placeholder="Your driver name"/></label>}
  <div className="online-fields"><label>CAR<select value={p.car} onChange={e=>{p.setCar(e.target.value);p.setPaint(CARS.find(c=>c.id===e.target.value)!.color);}}>{CARS.map(c=><option key={c.id} value={c.id}>{c.brand} {c.name}</option>)}</select></label><label>LAPS<select value={p.laps} onChange={e=>p.setLaps(Number(e.target.value))}>{ROOM_LAPS.map(n=><option key={n} value={n}>{n} {n===1?'lap':'laps'}</option>)}</select></label></div>
  <div className="online-livery" aria-label="Car paint">{['#d91c30','#1765c4','#048b72','#eef0ed','#f07819','#935ce0'].map(color=><button key={color} aria-label={`Online paint ${color}`} aria-pressed={p.paint===color} onClick={()=>p.setPaint(color)} style={{background:color}}>{p.paint===color&&<Check size={15}/>}</button>)}</div>
- <label>CIRCUIT<select value={p.track} onChange={e=>p.setTrack(e.target.value)}>{TRACKS.map(t=><option disabled={!circuitUnlocked(t.id,p.career)} key={t.id} value={t.id}>{t.name}{!circuitUnlocked(t.id,p.career)?' · Locked':''}</option>)}</select></label>
- {installedApp&&<p className="lobby-instruction">Your device profile supplies your driver name. App hosts race at Melbourne; invite codes can join any circuit unlocked by the host.</p>}
+ <label>CIRCUIT<select value={p.track} onChange={e=>p.setTrack(e.target.value)}>{TRACKS.map(t=><option key={t.id} value={t.id}>{t.name}</option>)}</select></label>
+ {installedApp&&<p className="lobby-instruction">Your device profile supplies your driver name. All 24 circuits are available in online rooms.</p>}
  <button className="primary-button full" disabled={p.busy} onClick={()=>void p.action('create')}>CREATE ROOM</button><div className="or-divider"><span/>HAVE AN INVITE?<span/></div><label>ROOM CODE<input placeholder="6-CHARACTER CODE" value={p.code} maxLength={6} onChange={e=>p.setCode(e.target.value.toUpperCase())}/></label><button className="secondary-button full" disabled={p.busy||p.code.trim().length!==6} onClick={()=>void p.action('join')}>JOIN ROOM</button>
  </>:<><div className="room-heading"><div><span className="eyebrow">INVITE YOUR DRIVERS</span><div className="room-code">{room.room.id}</div></div><button className="secondary-button" onClick={()=>void copy()}><Copy size={16}/> COPY INVITE</button></div><div className="grid-summary"><strong>{online.length} / {ROOM_CAPACITY} drivers</strong><span>{online.filter((d:any)=>d.state.lobbyReady).length} ready · {room.room.laps} laps</span></div>
  <div className="driver-grid">{peers.map((d:any,i:number)=><div className={`driver-seat ${d.id===room.me?'is-you':''}`} key={d.id} style={{'--driver-color':d.color} as CSSProperties}><span className="seat-number">{String(i+1).padStart(2,'0')}</span><div className="driver-helmet" aria-hidden="true"><i/></div><div className="driver-seat-name"><strong>{d.name}{d.id===room.me?' · YOU':''}</strong><small>{CARS.find(c=>c.id===d.car)?.brand}{d.id===room.room.host?' · HOST':''}</small></div><span className={`driver-readiness ${d.online&&d.state.lobbyReady?'ready':''}`}>{!d.online?'OFFLINE':d.state.lobbyReady?'READY':'IN GARAGE'}</span></div>)}{Array.from({length:Math.max(0,Math.min(4,ROOM_CAPACITY-peers.length))},(_,i)=><div className="driver-seat empty" key={`empty-${i}`}><Users size={18}/><span>Open seat</span><small>Invite a friend</small></div>)}</div>

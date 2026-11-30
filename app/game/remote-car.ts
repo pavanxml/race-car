@@ -1,5 +1,5 @@
 export type RemoteSample={x:number;z:number;yaw:number;speed:number;vx?:number;vz?:number;steer?:number;punctures?:number;finished?:boolean;sequence?:number;sampledAt?:number;resetId?:number;reversing?:boolean;boosting?:boolean;compound?:'soft'|'medium'|'hard';lift?:number};
-type TimedSample=RemoteSample&{time:number;receivedAt:number;predictionWindow:number};
+type TimedSample=RemoteSample&{time:number;receivedAt:number;predictionWindow:number;displayDelay:number};
 const clamp=(x:number,min:number,max:number)=>Math.max(min,Math.min(max,x));
 const angle=(x:number)=>Math.atan2(Math.sin(x),Math.cos(x));
 const DISPLAY_DELAY=60,FULL_PREDICTION=.75,BRAKE_TIME=1;
@@ -10,13 +10,13 @@ export class RemoteCar {
  private correction={x:0,z:0,yaw:0};
  private lastRender=0;
  private intervals:number[]=[];
- push(sample:RemoteSample,time:number,receivedAt=time){
-  if(![sample.x,sample.z,sample.yaw,sample.speed,time,receivedAt].every(Number.isFinite))return;
+ push(sample:RemoteSample,time:number,receivedAt=time,displayDelay=DISPLAY_DELAY){
+  if(![sample.x,sample.z,sample.yaw,sample.speed,time,receivedAt].every(Number.isFinite))return false;
   const last=this.samples.at(-1);
   if(last){
    if(sample.sequence!==undefined&&last.sequence!==undefined){
-    if(sample.sequence<=last.sequence)return;
-   }else if(time<=last.time)return;
+    if(sample.sequence<=last.sequence)return false;
+   }else if(time<=last.time)return false;
    // Clock synchronization may move sampledAt backwards. Sequence numbers,
    // rather than wall clocks, determine whether an owner's movement is new.
    if(time<=last.time)time=last.time+Math.max(1,receivedAt-last.receivedAt);
@@ -33,14 +33,14 @@ export class RemoteCar {
   // let the bounded visual correction converge without sweeping across lanes.
   if(reset||correction)this.samples=[];
   if(reset)this.correction={x:0,z:0,yaw:0};
-  this.samples.push({...sample,time,receivedAt,predictionWindow});if(this.samples.length>12)this.samples.shift();
+  this.samples.push({...sample,time,receivedAt,predictionWindow,displayDelay:clamp(displayDelay,0,100)});if(this.samples.length>12)this.samples.shift();
   const after=this.pose(receivedAt);
   if(before&&after)this.correction={x:before.x-after.x,z:before.z-after.z,yaw:angle(before.yaw-after.yaw)};
-  this.lastRender=receivedAt;
+  this.lastRender=receivedAt;return true;
  }
  private pose(now:number):RemoteSample|null{
   if(!this.samples.length)return null;
-  const time=now-DISPLAY_DELAY;
+  const time=now-this.samples.at(-1)!.displayDelay;
   while(this.samples.length>2&&this.samples[1].time<=time)this.samples.shift();
   const a=this.samples[0],b=this.samples[1];
   if(b&&time<b.time){

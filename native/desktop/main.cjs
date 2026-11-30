@@ -22,7 +22,7 @@ else{
   ipcMain.handle('apex:rooms',async(event,body)=>{
    if(event.sender!==window?.webContents||!event.senderFrame?.url.startsWith(ORIGIN+'/'))throw new Error('Invalid sender');
    if(!body||typeof body!=='object'||!['create','join','poll','ready','start','state','leave'].includes(body.action))throw new Error('Invalid room action');
-   const json=JSON.stringify(body);if(json.length>16384)throw new Error('Request too large');
+   const json=JSON.stringify(body);if(json.length>(body.action==='state'?262144:16384))throw new Error('Request too large');
    const response=await network.fetch(SERVER+'/api/rooms',{method:'POST',headers:{'Content-Type':'application/json','Origin':SERVER},body:json,credentials:'include',redirect:'error',signal:AbortSignal.timeout(8000)});
    return {status:response.status,data:await response.json()};
   });

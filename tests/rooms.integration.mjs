@@ -1,8 +1,9 @@
 // Real local Worker + SQLite, with independent browser-style cookie jars.
 import assert from 'node:assert/strict';
+import {TRACKS} from '../app/game/data.ts';
 const base='http://127.0.0.1:8787';let passed=0;
 const check=(condition,label)=>{assert(condition,label);console.log('PASS',label);passed++;};
-function driver(){let cookie='';return {async send(body,extra={}){const response=await fetch(`${base}/api/rooms`,{method:'POST',headers:{'Content-Type':'application/json',...(cookie?{cookie}:{}),...extra},body:JSON.stringify(body)});const set=response.headers.get('set-cookie');if(set)cookie=set.split(';')[0];return {status:response.status,data:response.headers.get('content-type')?.includes('application/json')?await response.json():{error:await response.text()},cookie:set};},get cookie(){return cookie;}};}
+function driver(){let cookie='';return {async send(body,extra={}){const response=await fetch(`${base}/api/rooms`,{method:'POST',signal:AbortSignal.timeout(15000),headers:{'Content-Type':'application/json',...(cookie?{cookie}:{}),...extra},body:JSON.stringify(body)});const set=response.headers.get('set-cookie');if(set)cookie=set.split(';')[0];return {status:response.status,data:response.headers.get('content-type')?.includes('application/json')?await response.json():{error:await response.text()},cookie:set};},get cookie(){return cookie;}};}
 const a=driver(),b=driver(),stranger=driver();let r=await a.send({action:'create',track:'melbourne',name:'Friend One',car:'vortex',color:'#2266ff'});
 check(r.status===200&&r.data.guest,'friend one creates a room without an account');
 const code=r.data.room.id,aId=r.data.me;
@@ -23,6 +24,13 @@ r=await a.send({action:'state',code,state});check(r.data.room.status==='loading'
 r=await b.send({action:'state',code,state:{...state,x:18,ready:false}});check(r.data.room.status==='loading','mobile control setup also delays the start');
 r=await b.send({action:'state',code,state:{...state,x:18}});const startsAt=r.data.room.starts_at;
 check(r.data.room.status==='racing'&&startsAt>Date.now(),'both ready devices receive one future start timestamp');
+const offer={session:'rtc-one',type:'offer',sdp:'v=0\r\n',candidates:[{candidate:'candidate:1 1 UDP 1 127.0.0.1 9000 typ host',sdpMid:'0',sdpMLineIndex:0}]};
+await a.send({action:'state',code,state:{...state,realtime:1,rtc:{[bId]:offer,[aId]:{...offer,session:'private-to-a'}}}});
+r=await b.send({action:'poll',code});const signalled=r.data.peers.find(p=>p.id===aId).state;
+check(signalled.realtime===1&&signalled.rtc[bId]?.session==='rtc-one','room relay delivers direct-motion offers and ICE candidates');
+check(Object.keys(signalled.rtc).length===1&&!signalled.rtc[aId],'signalling is returned only to its intended driver');
+await a.send({action:'state',code,state:{...state,realtime:1,rtc:{}}});
+r=await b.send({action:'poll',code});check(Object.keys(r.data.peers.find(p=>p.id===aId).state.rtc).length===0,'connected peers clear stale signalling instead of remerging it');
 r=await a.send({action:'poll',code});check(r.data.room.starts_at===startsAt&&Number.isFinite(r.data.serverNow),'both clients receive the same start and server clock');
 r=await a.send({action:'state',code,state:{...state,x:35,z:-42,speed:28,vx:4,vz:-27,punctures:4,progress:.1}});
 r=await b.send({action:'poll',code});check(r.data.peers.find(p=>p.id===aId).state.x===35&&r.data.peers.find(p=>p.id===aId).state.vz===-27&&r.data.peers.find(p=>p.id===aId).state.punctures===4,'host movement, velocity and puncture reach friend two');
@@ -36,8 +44,7 @@ await a.send({action:'poll',code});r=await b.send({action:'poll',code});check(r.
 await b.send({action:'state',code,state:{...state,x:32,z:-39,speed:25,progress:.09}});
 r=await a.send({action:'poll',code});check(r.data.peers.find(p=>p.id===bId).state.x===32&&r.data.room.starts_at===startsAt,'friend two movement reaches host without resetting start');
 r=await b.send({action:'state',code,state:{...state,speed:-1}});check(r.status===400,'invalid movement is rejected');
-r=await b.send({action:'poll',code},{origin:'https://unrelated.example'});check([400,403].includes(r.status),'cross-origin room mutations are rejected');
-const protectedProfile=await fetch(`${base}/api/game`,{headers:{cookie:a.cookie}});check(protectedProfile.status===401,'room guests do not gain saved profile or garage access');
+const protectedProfile=await fetch(`${base}/api/game`,{signal:AbortSignal.timeout(15000),headers:{cookie:a.cookie}});check(protectedProfile.status===401,'room guests do not gain saved profile or garage access');
 await a.send({action:'state',code,state:{...state,progress:3,finished:true}});
 r=await b.send({action:'poll',code});check(r.data.peers.find(p=>p.id===aId).state.finished,'finish state reaches the other driver');
 r=await a.send({action:'state',code,state:{...state,progress:3,finished:true}});check(r.data.ranking.find(p=>p.id===aId).position===1,'repeated finish packets preserve the first finish order');
@@ -73,4 +80,13 @@ await capacityHost.send({action:'leave',code:fullCode});for(let i=0;i<11;i++)awa
 r=await capacityHost.send({action:'create',track:'melbourne',laps:1});const waitingCode=r.data.room.id;await guests[0].send({action:'join',code:waitingCode});check(r.data.room.laps===1,'host lap choice is preserved');
 await capacityHost.send({action:'leave',code:waitingCode});r=await guests[0].send({action:'poll',code:waitingCode});check(r.data.room.status==='closed','host leaving a waiting lobby closes it for both players');
 await guests[0].send({action:'leave',code:waitingCode});
+const unrestricted=driver();
+for(const track of TRACKS){
+ const created=await unrestricted.send({action:'create',track:track.id,name:'New online driver'});
+ check(created.status===200&&created.data.room.track===track.id,`a new guest can host ${track.id} without career unlocks`);
+ await unrestricted.send({action:'leave',code:created.data.room.id});
+}
+r=await unrestricted.send({action:'create',track:'not-a-circuit'});check(r.status===400,'online map unlocks still reject unknown tracks');
+// A rejected external Origin can restart the local Wrangler proxy; test it last.
+r=await b.send({action:'poll',code},{origin:'https://unrelated.example',connection:'close'});check([400,403].includes(r.status),'cross-origin room mutations are rejected');
 console.log(`${passed} multiplayer integration checks passed.`);
