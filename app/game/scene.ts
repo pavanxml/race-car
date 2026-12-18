@@ -16,6 +16,8 @@ import {graphicsPreset,pixelRatioLimit,FixedStepClock} from './performance';
 import {DriverSteering,DEFAULT_SENSITIVITY} from './driver-controls';
 import {RaceCamera,CAMERA_VIEWS} from './camera';
 import {powertrain} from './powertrain';
+import {CircuitPath} from './road-motion';
+import {finishBays,buildFinishGarage,GARAGE_HEIGHT,type FinishBay} from './finish-garage';
 import {RemoteCar,type RemoteSample} from './remote-car';
 import type {MapDriver} from './race-awareness';
 import {DriveInput} from './drive-input';
@@ -69,16 +71,32 @@ export class RaceEngine{
  sensitivity=DEFAULT_SENSITIVITY;private steering=new DriverSteering();private clock=new FixedStepClock();private cameraRig=new RaceCamera();private lastSpeed=0;private bodyPitch=0;private bodyRoll=0;private shadowElapsed=0;private shadowsReduced=false;private viewportWidth=1;private viewportHeight=1;private aiPlan:ReturnType<typeof aiSpeedPlan>;
  tires=new TireSet();pit=new PitStop();pitLane:PitLane;people:RacePeople;assist=false;steeringAxis:number|undefined;inputBlocked=false;serverOffset=0;private clockSynced=false;private networkSequence=Date.now()*1000;private resetId=0;private localId='';
  renderer:THREE.WebGLRenderer;scene=new THREE.Scene();camera=new THREE.PerspectiveCamera(54,1,.035,1800);env:OutdoorLight;ready=false;disposed=false;warming:Promise<void>;trails:TireTrails;adaptive:AdaptiveResolution;camTarget=new THREE.Vector3();lookTarget=new THREE.Vector3();cameraYaw=0;lastView=-1;particleDummy=new THREE.Object3D();car:THREE.Group;curve:THREE.CatmullRomCurve3;points:THREE.Vector3[];length:number;sun:THREE.DirectionalLight;audio?:EngineAudio;
+ private path:CircuitPath;
+ private bays:FinishBay[];
+ private feed:HTMLDivElement|null=null;
+ private watched:string|null=null;
+ watch(driver:string|null,feed:HTMLDivElement|null){
+  if(!this.done||this.disposed)return;
+  if(this.watched!==driver)this.cameraRig.reset();
+  this.watched=driver;
+  if(this.feed===feed)return;
+  this.feed=feed;
+  // Reuse the race renderer, including its existing WebGL context and assets.
+  this.observer.disconnect();
+  const target=feed??this.host;
+  target.appendChild(this.renderer.domElement);
+  this.observer.observe(target);
+ }
  private controls=new DriveInput();input=this.controls.state;state:VehicleState={x:0,z:0,yaw:0,vx:0,vz:0,steer:0,nitro:100,speed:0,slip:0,boosting:false};tracker=new LapTracker();frame=0;observer:ResizeObserver;time=0;lastLap=0;bestLap=Infinity;drift=0;topSpeed=0;paused=false;done=false;cameraMode=0;countdown=5;lastFrame=0;hudTick=0;volume=.6;lastCameraToggle=0;
  ai:(AIOpponent&{car:THREE.Group;name:string;impact?:ImpactBounce;label?:HTMLDivElement})[]=[];remote=new Map<string,{car:THREE.Group;motion:RemoteCar;framePose?:RemoteSample;speed:number;yaw:number;progress:number;name:string;label:HTMLDivElement;labelPoint:THREE.Vector3;number:number;color:string;lastSeen:number}>();smoke:THREE.InstancedMesh;smokeData:{x:number;y:number;z:number;life:number}[]=[];smokeIndex=0;
  constructor(public host:HTMLElement,public config:RaceConfig,public model:Car,public owned:OwnedCar,public quality:string,public onHUD:(hud:HUD)=>void,public onFinish:(result:RaceResult)=>void,public onLoading:(progress:LoadingProgress)=>void=()=>{},public onLoadError:(message:string)=>void=()=>{}){
  const loadStarted=performance.now();
- this.renderer=rendererFor(host,quality);this.adaptive=new AdaptiveResolution(this.renderer,quality);quality=graphicsPreset(quality,deviceProfile());this.quality=quality;this.renderer.shadowMap.autoUpdate=false;this.renderer.shadowMap.needsUpdate=true;const track=TRACKS.find(t=>t.id===config.track)!;this.renderer.toneMappingExposure=track.theme==='neon'?1.02:.9;this.env=new OutdoorLight(this.renderer,this.scene,track,quality);this.curve=trackCurve(track);this.length=this.curve.getLength();this.points=this.curve.getSpacedPoints(700);this.aiPlan=aiSpeedPlan(this.points.slice(0,-1),config.difficulty);this.sun=trackWorld(this.scene,track,this.curve,quality);this.pitLane=new PitLane(this.curve);this.pitLane.build(this.scene);freezeScenery(this.scene);this.people=new RacePeople(this.scene,this.pitLane);this.car=makeCar(model,owned.color);this.scene.add(this.car);this.trails=new TireTrails(this.scene);
+ this.renderer=rendererFor(host,quality);this.adaptive=new AdaptiveResolution(this.renderer,quality);quality=graphicsPreset(quality,deviceProfile());this.quality=quality;this.renderer.shadowMap.autoUpdate=false;this.renderer.shadowMap.needsUpdate=true;const track=TRACKS.find(t=>t.id===config.track)!;this.renderer.toneMappingExposure=track.theme==='neon'?1.02:.9;this.env=new OutdoorLight(this.renderer,this.scene,track,quality);this.curve=trackCurve(track);this.length=this.curve.getLength();this.points=this.curve.getSpacedPoints(700);this.path=new CircuitPath(this.points,this.length);this.bays=finishBays(this.curve);this.aiPlan=aiSpeedPlan(this.points.slice(0,-1),config.difficulty);this.sun=trackWorld(this.scene,track,this.curve,quality);this.pitLane=new PitLane(this.curve);this.pitLane.build(this.scene);buildFinishGarage(this.scene,this.bays);freezeScenery(this.scene);this.people=new RacePeople(this.scene,this.pitLane);this.car=makeCar(model,owned.color);this.scene.add(this.car);this.trails=new TireTrails(this.scene);
  const grid=config.mode==='multi'?(config.grid??0):0;const startT=grid*.0035;const p=this.curve.getPointAt(startT),d=this.curve.getTangentAt(startT);this.state.x=p.x;this.state.z=p.z;this.state.yaw=Math.atan2(-d.x,-d.z);if(config.mode==='multi'){this.state.x+=-d.z*(grid%2?3:-3);this.state.z+=d.x*(grid%2?3:-3);}this.cameraYaw=this.state.yaw;this.lookTarget.set(this.state.x,1,this.state.z);this.tracker.last=startT;this.people.update(0,this.pit,new THREE.Vector3(this.state.x,0,this.state.z));
  if(config.mode!=='time'&&config.mode!=='multi')for(let i=0;i<19;i++){const t=.005+i*.0028,car=makeCar(CARS[(i+1)%CARS.length],CARS[(i+1)%CARS.length].color,'race');car.traverse(o=>{if(o instanceof THREE.Mesh)o.castShadow=false;});this.scene.add(car);const start=this.curve.getPointAt(t),heading=this.curve.getTangentAt(t),lane=i%2?3:-3;car.position.set(start.x-heading.z*lane,0,start.z+heading.x*lane);car.rotation.y=Math.atan2(-heading.x,-heading.z);const driver=new AIDriver(aiDriverSeed(config.id,i),config.difficulty),tires=new TireSet();tires.fit(driver.compound);this.ai.push({parkingDistance:40+Math.floor(i/2)*9,parkingLane:i%2?8:-8,driver,finish:new RaceFinish(),car,t,speed:0,name:['K. Sato','M. Silva','A. Rossi','J. Carter','L. Chen','D. Weber','I. Laurent','S. Patel','T. Eriksen','L. Costa','R. Evans','A. Tanaka','N. Martin','C. Reyes','O. Park','H. Khan','E. Moretti','F. Fischer','V. Santos'][i],lane:i%2?3:-3,targetLane:i%2?3:-3,lineCooldown:(i%5)*.12,maximumSpeed:CARS[(i+1)%CARS.length].speed/3.6,skill:.94+(i%7)*.012,tires,pit:new PitStop(.18+i*.035)});}
  for(const a of this.ai){a.label=document.createElement('div');a.label.className='multiplayer-driver-label';a.label.style.setProperty('--driver-color','#ffd956');a.label.style.display='none';this.host.appendChild(a.label);}
  this.smoke=new THREE.InstancedMesh(new THREE.SphereGeometry(.38,5,4),new THREE.MeshBasicMaterial({color:0xaeb4b6,transparent:true,opacity:.22,depthWrite:false}),80);this.smoke.instanceMatrix.setUsage(THREE.DynamicDrawUsage);this.smoke.frustumCulled=false;const hidden=new THREE.Matrix4().makeScale(0,0,0);for(let i=0;i<80;i++){this.smoke.setMatrixAt(i,hidden);this.smokeData.push({x:0,y:0,z:0,life:0});}this.scene.add(this.smoke);
- this.observer=new ResizeObserver(()=>{this.viewportWidth=Math.max(1,host.clientWidth);this.viewportHeight=Math.max(1,host.clientHeight);this.renderer.setSize(this.viewportWidth,this.viewportHeight);this.camera.aspect=this.viewportWidth/this.viewportHeight;this.camera.updateProjectionMatrix();this.adaptive.resize();});this.observer.observe(host);
+ this.observer=new ResizeObserver(()=>{const target=this.feed??host;this.viewportWidth=Math.max(1,target.clientWidth);this.viewportHeight=Math.max(1,target.clientHeight);this.renderer.setSize(this.viewportWidth,this.viewportHeight);this.camera.aspect=this.viewportWidth/this.viewportHeight;this.camera.updateProjectionMatrix();this.adaptive.resize();});this.observer.observe(host);
  window.addEventListener('keydown',this.keyDown);window.addEventListener('keyup',this.keyUp);window.addEventListener('blur',this.blur);
  this.camera.position.set(this.state.x+Math.sin(this.state.yaw)*10,4,this.state.z+Math.cos(this.state.yaw)*10);this.countdown=config.startsAt?Math.max(0,(config.startsAt-Date.now())/1000):5;
  this.warming=prepareRace([
@@ -100,7 +118,7 @@ export class RaceEngine{
  blur=()=>{this.steering.reset();this.controls.clear();};
  reset(){if(this.pit.active||this.done)return;this.resetId++;this.steering.reset();this.state.steer=0;this.state.reverseHold=0;this.state.reversing=false;const t=this.tracker.last,p=this.curve.getPointAt(t),d=this.curve.getTangentAt(t);this.state.x=p.x;this.state.z=p.z;this.state.yaw=Math.atan2(-d.x,-d.z);this.state.vx=this.state.vz=this.state.speed=0;this.cameraYaw=this.state.yaw;this.lastView=-1;this.cameraRig.reset();this.lastSpeed=0;}
  syncStart(startsAt:number|null,serverNow:number,sentAt:number){if(Number.isFinite(serverNow)){const offset=serverNow-(sentAt+Date.now())/2;this.serverOffset=this.clockSynced?THREE.MathUtils.lerp(this.serverOffset,offset,.15):offset;this.clockSynced=true;}if(startsAt)this.config.startsAt=startsAt;}
- get networkState(){const suspended=document.hidden||this.paused||this.done,now=performance.now(),age=suspended||!this.lastFrame?0:Math.min(1000,now-this.lastFrame);return {sequence:++this.networkSequence,frameTime:now-age,sampledAt:Date.now()+this.serverOffset-age,resetId:this.resetId,compound:this.tires.compound,lift:this.pit.phase==='service'?.12:this.impact.lift,reversing:!!this.state.reversing,boosting:this.state.boosting,ready:this.ready&&!this.inputBlocked,punctures:this.tires.punctures,steer:this.state.steer,vx:suspended?0:this.state.vx,vz:suspended?0:this.state.vz,x:this.state.x,z:this.state.z,yaw:this.state.yaw,progress:Math.max(0,this.tracker.progress),speed:suspended?0:this.state.speed,finished:this.done};}
+ get networkState(){const suspended=this.done||this.paused||document.hidden,now=performance.now(),age=suspended||!this.lastFrame?0:Math.min(1000,now-this.lastFrame);return {sequence:++this.networkSequence,frameTime:now-age,sampledAt:Date.now()+this.serverOffset-age,resetId:this.resetId,compound:this.tires.compound,inPit:this.pit.active,lift:this.done?0:this.pit.phase==='service'?.12:this.impact.lift,reversing:!!this.state.reversing,boosting:this.state.boosting,ready:this.ready&&!this.inputBlocked,punctures:this.tires.punctures,steer:this.state.steer,vx:suspended?0:this.state.vx,vz:suspended?0:this.state.vz,x:this.state.x,z:this.state.z,yaw:this.state.yaw,progress:this.done?this.config.laps:Math.max(0,this.tracker.progress),speed:suspended?0:this.state.speed,finished:this.done};}
  setPeers(peers:{id:string;online:boolean;car:string;color:string;name:string;updated:number;state:RemoteSample&{progress:number;left?:boolean}}[],me:string){
  this.localId=me;const received=performance.now(),serverNow=Date.now()+this.serverOffset;
  const present=new Map(peers.filter(p=>p.id!==me).map(p=>[p.id,p]));
@@ -118,7 +136,7 @@ export class RaceEngine{
    const model=CARS.find(c=>c.id===p.car)??CARS[0],car=makeCar(model,p.color,'remote');
    car.position.set(p.state.x,.025,p.state.z);car.rotation.y=p.state.yaw;this.scene.add(car);
    const label=document.createElement('div');label.className='multiplayer-driver-label';label.textContent=`${index+1}. ${p.name}`;label.title=p.name;label.style.setProperty('--driver-color',/^#[0-9a-f]{6}$/i.test(p.color)?p.color:'#e9eef5');label.style.display='none';this.host.appendChild(label);
-   entry={car,motion:new RemoteCar(),speed:0,yaw:p.state.yaw,progress:0,name:p.name,label,labelPoint:new THREE.Vector3(),number:index+1,color:p.color,lastSeen:received};this.remote.set(p.id,entry);
+   entry={car,motion:new RemoteCar(this.path),speed:0,yaw:p.state.yaw,progress:0,name:p.name,label,labelPoint:new THREE.Vector3(),number:index+1,color:p.color,lastSeen:received};this.remote.set(p.id,entry);
   }
   const stamp=p.state.sampledAt??p.updated;
   if(Number.isFinite(stamp))this.receivePeer(p.id,p.state,received-(serverNow-stamp),received);
@@ -127,7 +145,12 @@ export class RaceEngine{
  }
 
  receivePeer(id:string,state:RemoteSample&{progress:number},time:number,received=performance.now(),displayDelay=60){
-  const entry=this.remote.get(id);if(!entry||!entry.motion.push(state,time,received,displayDelay))return;
+  const entry=this.remote.get(id);if(!entry)return;
+  if(state.finished){
+   // Also park older clients which still send a stopped car on the finish line.
+   state={...state,...this.bays[entry.number-1],speed:0,vx:0,vz:0,lift:0,progress:this.config.laps};
+  }
+  if(!entry.motion.push(state,time,received,displayDelay))return;
   entry.lastSeen=received;entry.speed=state.finished?0:state.speed;entry.yaw=state.yaw;entry.progress=state.progress;
  }
 
@@ -136,22 +159,23 @@ export class RaceEngine{
  let closest=0,min=Infinity;for(let i=0;i<this.points.length-1;i++){const p=this.points[i],d=(p.x-this.state.x)**2+(p.z-this.state.z)**2;if(d<min){closest=i;min=d;}}
  let t=closest/700;this.pit.enter(t,this.state.speed);if(this.pit.active){this.pit.step(dt,this.pitLane.length,this.tires);t=this.pitLane.trackT(this.pit.u);const p=this.pitLane.point(this.pit.u),yaw=this.pitLane.heading(this.pit.u);Object.assign(this.state,{x:p.x,z:p.z,yaw,speed:this.pit.speed,vx:-Math.sin(yaw)*this.pit.speed,vz:-Math.cos(yaw)*this.pit.speed,steer:0,slip:0,boosting:false});}else this.tires.step(this.state.speed*dt,this.state.slip,this.input.brake,this.state.speed,dt,this.length);const center=this.points[closest],tangent=this.curve.getTangentAt(t),nx=-tangent.z,nz=tangent.x;const offset=(this.state.x-center.x)*nx+(this.state.z-center.z)*nz;
  if(!this.pit.active&&!wasPitting){const impact=Math.abs(this.state.vx*nx+this.state.vz*nz);if(Math.abs(offset)>9.9&&impact>6)this.tires.impact(offset>0?2:0,(impact-6)/24);applyTrackBoundary(this.state,offset,nx,nz,dt);}
- if(this.tracker.update(t)){const lapTime=this.time-this.lastLap;this.bestLap=Math.min(this.bestLap,lapTime);this.lastLap=this.time;if(this.tracker.lap>=this.config.laps){this.finish.update(previousProgress,this.tracker.progress,this.config.laps,this.time,dt);this.done=true;justFinished=true;this.controls.clear();Object.assign(this.state,{speed:0,vx:0,vz:0,steer:0,slip:0,boosting:false,reversing:false});}}
+ if(this.tracker.update(t)){const lapTime=this.time-this.lastLap;this.bestLap=Math.min(this.bestLap,lapTime);this.lastLap=this.time;if(this.tracker.lap>=this.config.laps){this.finish.update(previousProgress,this.tracker.progress,this.config.laps,this.time,dt);this.done=true;justFinished=true;this.controls.clear();this.bodyRoll=this.bodyPitch=0;Object.assign(this.state,{...this.bays[this.config.grid??0],speed:0,vx:0,vz:0,steer:0,slip:0,boosting:false,reversing:false});}}
  const drifting=this.input.drift&&this.state.speed>10&&this.state.slip>1.1;if(drifting){this.drift+=dt*Math.min(90,this.state.slip*8);if(Math.random()<.5){const smoke=this.smokeData[this.smokeIndex++%80];smoke.x=this.state.x+Math.sin(this.state.yaw)*1.5;smoke.z=this.state.z+Math.cos(this.state.yaw)*1.5;smoke.y=.2;smoke.life=1;}}
  }
  for(const a of this.ai){
+  if(a.finish.finishedAt!==null)continue;
   const traffic:AITraffic[]=[];
   // Signed circuit distance avoids two cars on a bend both treating the other
   // as their leader, which can deadlock a queue behind a stopped driver.
   const consider=(progress:number,lane:number,speed:number)=>{const ahead=((progress-a.t+.5)%1+1)%1-.5;if(Math.abs(ahead*this.length)<180)traffic.push({ahead:ahead*this.length,lane,speed});};
-  if(!this.pit.active){const t=this.tracker.last,center=this.curve.getPointAt(t),tan=this.curve.getTangentAt(t);consider(t,-(this.state.x-center.x)*tan.z+(this.state.z-center.z)*tan.x,Math.max(0,this.state.vx*tan.x+this.state.vz*tan.z));}
-  for(const b of this.ai)if(b!==a&&!b.pit.active)consider(b.t,b.lane,Math.max(0,b.speed+(b.pushBack??0)));
+  if(!this.done&&!this.pit.active){const t=this.tracker.last,center=this.curve.getPointAt(t),tan=this.curve.getTangentAt(t);consider(t,-(this.state.x-center.x)*tan.z+(this.state.z-center.z)*tan.x,Math.max(0,this.state.vx*tan.x+this.state.vz*tan.z));}
+  for(const b of this.ai)if(b!==a&&b.finish.finishedAt===null&&!b.pit.active)consider(b.t,b.lane,Math.max(0,b.speed+(b.pushBack??0)));
   const pose=stepAIOpponent(a,dt,this.config.laps,this.length,this.curve,this.pitLane,this.aiPlan,traffic);
   a.car.position.set(pose.x,.025+pose.lift+(a.impact?.lift??0),pose.z);a.car.rotation.y=pose.yaw;a.car.visible=a.car.position.distanceToSquared(this.car.position)<420**2;
   for(const wheel of a.car.children)if(wheel.name==='front-wheel')wheel.rotation.y=pose.steer;
  }
  // Resolve every locally simulated body, not just its centre point.
- const bodies=this.ai.map(a=>{const tangent=this.curve.getTangentAt((a.t%1+1)%1),forward=a.speed+(a.pushBack??0),side=a.lateralSpeed??0,vx=tangent.x*forward-tangent.z*side,vz=tangent.z*forward+tangent.x*side;return {a,x:a.car.position.x,z:a.car.position.z,yaw:a.car.rotation.y,vx,vz,speed:Math.hypot(vx,vz),initialVx:vx,initialVz:vz};});
+ const bodies=this.ai.filter(a=>a.finish.finishedAt===null).map(a=>{const tangent=this.curve.getTangentAt((a.t%1+1)%1),forward=a.speed+(a.pushBack??0),side=a.lateralSpeed??0,vx=tangent.x*forward-tangent.z*side,vz=tangent.z*forward+tangent.x*side;return {a,x:a.car.position.x,z:a.car.position.z,yaw:a.car.rotation.y,vx,vz,speed:Math.hypot(vx,vz),initialVx:vx,initialVz:vz};});
  // Cars being serviced are fixed at their own bay, so contacts cannot push
  // them along the lane during the shared service timer.
  const dynamic=bodies.filter(body=>!body.a.pit.active),simulated:MovingCar[]=this.done||this.pit.active?dynamic:[this.state,...dynamic];
@@ -162,8 +186,8 @@ export class RaceEngine{
    const a=simulated[i],b=simulated[j];
    if(resolveCarPair(a,b,closing=>{impacts[i]?.hit(closing);impacts[j]?.hit(closing);}))contacts++;
   }
-  if(this.done||this.pit.active)for(const body of dynamic)if(resolveCarContact(body,this.state))contacts++;
-  for(const [id,e] of this.remote){const pose=e.framePose;if(!pose||this.done||this.pit.active)continue;const direction=pose.reversing?-1:1;const signedSpeed=pose.speed*direction;
+  if(!this.done&&this.pit.active)for(const body of dynamic)if(resolveCarContact(body,this.state))contacts++;
+  for(const [id,e] of this.remote){const pose=e.framePose;if(!pose||pose.finished||this.done||this.pit.active)continue;const direction=pose.reversing?-1:1;const signedSpeed=pose.speed*direction;
    if(resolveCarContact(this.state,{x:pose.x,z:pose.z,yaw:pose.yaw,vx:-Math.sin(pose.yaw)*signedSpeed,vz:-Math.cos(pose.yaw)*signedSpeed},this.localId<id?-1:1,closing=>this.impact.hit(closing)))contacts++;
   }
   if(!contacts)break;
@@ -172,19 +196,27 @@ export class RaceEngine{
   if(!a.pit.active){const tangent=this.curve.getTangentAt((a.t%1+1)%1),dvx=body.vx-body.initialVx,dvz=body.vz-body.initialVz;a.t+=(dx*tangent.x+dz*tangent.z)/this.length;a.lane+=-dx*tangent.z+dz*tangent.x;applyAIContact(a,body.vx*tangent.x+body.vz*tangent.z,dvx*tangent.x+dvz*tangent.z,-dvx*tangent.z+dvz*tangent.x);}
   a.car.position.x=body.x;a.car.position.z=body.z;
  }
- for(const [i,a] of this.ai.entries())if(a.finish.update(previousAI[i],a.t,this.config.laps,this.time,dt))a.pit.requested=false;
+ for(const [i,a] of this.ai.entries())if(a.finish.update(previousAI[i],a.t,this.config.laps,this.time,dt)){
+  a.pit.requested=false;a.speed=0;a.pushBack=0;a.pushSpeed=0;
+  const bay=this.bays[i+1];a.car.position.set(bay.x,GARAGE_HEIGHT,bay.z);a.car.rotation.y=bay.yaw;a.car.visible=true;
+ }
  if(justFinished)this.onFinish({time:this.finish.finishedAt??this.time,bestLap:this.bestLap,position:this.position(),drift:Math.floor(this.drift),topSpeed:this.topSpeed,pitStops:this.pit.stops,compound:this.tires.compound,tireWear:this.tires.wear});
  }
  private get simulating(){return !this.done||this.ai.some(a=>a.finish.finishedAt===null||a.speed>.001||Math.abs(a.pushSpeed??0)>.01||Math.abs(a.pushBack??0)>.01||(a.impact?.lift??0)>0);}
  private standings(){return [{id:'you',name:'YOU',progress:this.done?this.config.laps:this.tracker.progress,you:true,finished:this.done,finishedAt:this.finish.finishedAt},...this.ai.map((a,i)=>({id:`ai-${i}`,name:a.name,progress:a.finish.finishedAt===null?a.t:this.config.laps,you:false,finished:a.finish.finishedAt!==null,finishedAt:a.finish.finishedAt,pitService:a.pit.phase==='service'?Math.max(0,SERVICE_SECONDS-a.pit.service):undefined})),...[...this.remote.entries()].map(([id,a])=>({id,name:a.name,progress:a.progress,you:false,finished:!!a.framePose?.finished,finishedAt:null}))].sort(this.config.mode==='multi'?(a,b)=>b.progress-a.progress:compareRaceOrder);}
  position(){return this.standings().findIndex(a=>a.you)+1;}
  animate=(now:number)=>{const frameBegan=performance.now();this.frame=requestAnimationFrame(this.animate);if(!this.ready||document.hidden){this.lastFrame=0;this.clock.reset();this.adaptive.reset();return;}if((this.paused||!this.simulating)&&this.lastFrame&&now-this.lastFrame<50)return;const rawDt=this.lastFrame?Math.max(0,(now-this.lastFrame)/1000):0,dt=Math.min(.1,rawDt);this.lastFrame=now;for(const e of this.remote.values())e.framePose=e.motion.sample(now)??undefined;if(!this.paused&&this.simulating){if(this.config.mode==='multi'&&!this.config.startsAt)this.countdown=5;else if(this.countdown>0)this.countdown=this.config.startsAt?Math.max(0,(this.config.startsAt-Date.now()-this.serverOffset)/1000):Math.max(0,this.countdown-dt);else this.clock.advance(rawDt,()=>{this.fixed(FixedStepClock.step);return this.simulating;});}else this.clock.reset();
- showTireDamage(this.car,this.tires.punctures);updateServiceWheels(this.car,this.tires,this.pit);for(const a of this.ai){showTireDamage(a.car,a.tires.punctures);updateServiceWheels(a.car,a.tires,a.pit);}const s=this.state;this.trails.update(s.x,s.z,s.yaw,s.speed,!this.paused&&(this.input.drift||this.input.brake),dt);const motionDt=this.paused||this.done?0:dt,acceleration=motionDt>0?THREE.MathUtils.clamp((s.speed-this.lastSpeed)/motionDt,-30,15):0;this.lastSpeed=s.speed;this.bodyPitch=THREE.MathUtils.lerp(this.bodyPitch,acceleration*.0007,1-Math.exp(-motionDt*9));this.bodyRoll=THREE.MathUtils.lerp(this.bodyRoll,THREE.MathUtils.clamp(-s.steer*s.speed*s.speed*.000045,-.028,.028),1-Math.exp(-motionDt*8));const heave=Math.sin(this.time*27)*Math.min(.003,s.speed*.00005);this.car.position.set(s.x,.025+(this.pit.phase==='service'?.12:heave+this.impact.lift),s.z);this.people.update(this.time,this.pit,this.car.position);this.car.rotation.set(this.bodyPitch,s.yaw,this.bodyRoll);const head=this.car.getObjectByName('driver-head');if(head){head.visible=this.cameraMode!==1;head.rotation.y=s.steer*1.4;}this.car.userData.driver?.update(this.time,s.steer,this.cameraMode===1&&this.pit.phase!=='service');const wheel=this.car.getObjectByName('driver-wheel');if(wheel)wheel.rotation.z=-s.steer*3;const display=this.car.getObjectByName('wheel-display') as THREE.Mesh|undefined;if(display){const telemetry=powertrain(s.speed,this.input.throttle,s.reversing);display.userData.update?.(telemetry.gear,Math.round(s.speed*3.6),telemetry.shift);}this.car.children.forEach(o=>{if(o.name==='front-wheel')o.rotation.y=s.steer;const spin=o.getObjectByName('wheel-spin');if(spin&&!this.paused)spin.rotation.x-=(s.reversing?-s.speed:s.speed)*dt/(this.car.userData.wheelRadius??.445);if(o.name==='boost')o.visible=s.boosting&&!this.paused;if(o.name==='drs-wing')o.rotation.x=THREE.MathUtils.lerp(o.rotation.x,s.boosting?(o.userData.openAngle??-.02):(o.userData.closedAngle??-.34),Math.min(1,dt*6));});
- const opponents=[...this.ai.map(a=>a.car),...[...this.remote.values()].map(e=>e.car)],nearby=opponents.filter(car=>car.position.distanceToSquared(this.car.position)<55**2).length;const detailDistance=this.quality==='high'?55:nearby>6?32:55;
- for(const a of this.ai){updateRacingDistanceLOD(a.car,a.car.position.distanceToSquared(this.car.position),detailDistance);}
+ showTireDamage(this.car,this.tires.punctures);updateServiceWheels(this.car,this.tires,this.pit);for(const a of this.ai){showTireDamage(a.car,a.tires.punctures);updateServiceWheels(a.car,a.tires,a.pit);}const s=this.state;this.trails.update(s.x,s.z,s.yaw,s.speed,!this.paused&&(this.input.drift||this.input.brake),dt);const motionDt=this.paused||this.done?0:dt,acceleration=motionDt>0?THREE.MathUtils.clamp((s.speed-this.lastSpeed)/motionDt,-30,15):0;this.lastSpeed=s.speed;this.bodyPitch=THREE.MathUtils.lerp(this.bodyPitch,acceleration*.0007,1-Math.exp(-motionDt*9));this.bodyRoll=THREE.MathUtils.lerp(this.bodyRoll,THREE.MathUtils.clamp(-s.steer*s.speed*s.speed*.000045,-.028,.028),1-Math.exp(-motionDt*8));const heave=Math.sin(this.time*27)*Math.min(.003,s.speed*.00005);this.car.position.set(s.x,this.done?GARAGE_HEIGHT:.025+(this.pit.phase==='service'?.12:heave+this.impact.lift),s.z);this.people.update(this.time,this.pit,this.car.position);this.car.rotation.set(this.bodyPitch,s.yaw,this.bodyRoll);const head=this.car.getObjectByName('driver-head');if(head){head.visible=this.cameraMode!==1;head.rotation.y=s.steer*1.4;}this.car.userData.driver?.update(this.time,s.steer,this.cameraMode===1&&this.pit.phase!=='service');const wheel=this.car.getObjectByName('driver-wheel');if(wheel)wheel.rotation.z=-s.steer*3;const display=this.car.getObjectByName('wheel-display') as THREE.Mesh|undefined;if(display){const telemetry=powertrain(s.speed,this.input.throttle,s.reversing);display.userData.update?.(telemetry.gear,Math.round(s.speed*3.6),telemetry.shift);}this.car.children.forEach(o=>{if(o.name==='front-wheel')o.rotation.y=s.steer;const spin=o.getObjectByName('wheel-spin');if(spin&&!this.paused)spin.rotation.x-=(s.reversing?-s.speed:s.speed)*dt/(this.car.userData.wheelRadius??.445);if(o.name==='boost')o.visible=s.boosting&&!this.paused;if(o.name==='drs-wing')o.rotation.x=THREE.MathUtils.lerp(o.rotation.x,s.boosting?(o.userData.openAngle??-.02):(o.userData.closedAngle??-.34),Math.min(1,dt*6));});
+ const followed=this.watched&&this.remote.get(this.watched)?.framePose;
+ const computer=this.watched?.startsWith('ai-')?this.ai[Number(this.watched.slice(3))]:undefined;
+ const focus=followed&&!followed.finished?followed:computer?.finish.finishedAt===null?
+  {x:computer.car.position.x,z:computer.car.position.z,yaw:computer.car.rotation.y,speed:computer.speed}:null;
+ const anchor=focus?new THREE.Vector3(focus.x,0,focus.z):this.car.position;
+ const opponents=[...this.ai.filter(a=>a.finish.finishedAt===null).map(a=>a.car),...[...this.remote.values()].filter(e=>e.framePose&&!e.framePose.finished).map(e=>e.car)],nearby=opponents.filter(car=>car.position.distanceToSquared(anchor)<55**2).length;const detailDistance=this.quality==='high'?55:nearby>6?32:55;
+ for(const a of this.ai){a.car.visible=a.car.position.distanceToSquared(anchor)<420**2;updateRacingDistanceLOD(a.car,a.car.position.distanceToSquared(anchor),detailDistance);}
  for(const a of this.ai)for(const wheel of a.car.children){const spin=wheel.getObjectByName('wheel-spin');if(spin&&!this.paused)spin.rotation.x-=(a.speed+(a.pushBack??0))*dt/(a.car.userData.wheelRadius??.445);}
  for(const e of this.remote.values()){
-  const pose=e.framePose;if(!pose)continue;e.car.position.set(pose.x,.025+(pose.lift??0),pose.z);e.car.rotation.y=pose.yaw;e.car.visible=true;updateRacingDistanceLOD(e.car,e.car.position.distanceToSquared(this.car.position),detailDistance);showTireDamage(e.car,pose.punctures??0);
+  const pose=e.framePose;if(!pose)continue;e.car.position.set(pose.x,pose.finished?GARAGE_HEIGHT:.025+(pose.lift??0),pose.z);e.car.rotation.y=pose.yaw;e.car.visible=true;updateRacingDistanceLOD(e.car,e.car.position.distanceToSquared(anchor),detailDistance);showTireDamage(e.car,pose.punctures??0);
   for(const wheel of e.car.children){if(wheel.name==='front-wheel')wheel.rotation.y=pose.steer??0;const spin=wheel.getObjectByName('wheel-spin');if(spin)spin.rotation.x-=(pose.reversing?-pose.speed:pose.speed)*dt/(e.car.userData.wheelRadius??.445);if(wheel.name==='drs-wing')wheel.rotation.x=THREE.MathUtils.lerp(wheel.rotation.x,pose.boosting?(wheel.userData.openAngle??.3):(wheel.userData.closedAngle??0),Math.min(1,dt*6));}
   const steering=e.car.getObjectByName('asset-steering');if(steering)steering.rotation.z=-(pose.steer??0)*3;
   const compound=pose.compound??'soft';if(e.car.userData.compound!==compound){e.car.traverse(o=>{if(o instanceof THREE.Mesh&&!Array.isArray(o.material)&&o.material.userData.compoundRing)o.material.color.set(COMPOUNDS[compound].color);});e.car.userData.compound=compound;}
@@ -192,11 +224,27 @@ export class RaceEngine{
 
  // Network prediction can briefly put two owners in the same space. Project
  // their visible bodies apart until the next authoritative owner samples arrive.
- const visibleBodies=[{car:this.car,x:s.x,z:s.z,yaw:s.yaw,fixed:true},...opponents.filter(car=>car.visible).map(car=>({car,x:car.position.x,z:car.position.z,yaw:car.rotation.y,fixed:this.ai.some(a=>a.car===car&&a.pit.phase==='service')}))];
+ const visibleBodies=[...(this.done?[]:[{car:this.car,x:s.x,z:s.z,yaw:s.yaw,fixed:true}]),...opponents.filter(car=>car.visible).map(car=>({car,x:car.position.x,z:car.position.z,yaw:car.rotation.y,fixed:this.ai.some(a=>a.car===car&&a.pit.phase==='service')}))];
  separateVisibleCars(visibleBodies);
- for(const body of visibleBodies){body.car.position.x=body.x;body.car.position.z=body.z;}
+ for(const body of visibleBodies){
+  if(this.remote.size&&(body.x!==body.car.position.x||body.z!==body.car.position.z)){
+   const old=this.path.project(body.car.position),now=this.path.project(body);
+   if(Math.abs(old.lane)<=10.75&&Math.abs(now.lane)>Math.max(8,Math.abs(old.lane))){
+    const safe=this.path.point(now.at,Math.sign(now.lane)*Math.max(8,Math.abs(old.lane)));
+    body.x=safe.x;body.z=safe.z;
+   }
+  }
+  body.car.position.x=body.x;body.car.position.z=body.z;
+ }
 
- this.cameraRig.update(s,this.cameraMode,this.camera.aspect,motionDt,this.pit.phase==='service',this.bodyPitch,this.bodyRoll);this.camera.position.copy(this.cameraRig.position);this.camera.up.set(0,1,0);this.camera.lookAt(this.cameraRig.target);this.camera.rotateZ(this.cameraRig.roll);if(Math.abs(this.camera.fov-this.cameraRig.fov)>.01){this.camera.fov=this.cameraRig.fov;this.camera.updateProjectionMatrix();}
+ if(this.done&&!focus){
+  // View the parked car from the pit apron after the last driver finishes.
+  this.camera.position.set(s.x-7*Math.sin(s.yaw)+2*Math.cos(s.yaw),1.85,s.z-7*Math.cos(s.yaw)-2*Math.sin(s.yaw));
+  this.camera.up.set(0,1,0);this.camera.lookAt(s.x,.65,s.z);this.camera.fov=43;this.camera.updateProjectionMatrix();
+ }else{
+ if(focus)this.cameraRig.update({...s,...focus},0,this.camera.aspect,dt);
+ else this.cameraRig.update(s,this.cameraMode,this.camera.aspect,motionDt,this.pit.phase==='service',this.bodyPitch,this.bodyRoll);this.camera.position.copy(this.cameraRig.position);this.camera.up.set(0,1,0);this.camera.lookAt(this.cameraRig.target);this.camera.rotateZ(this.cameraRig.roll);if(Math.abs(this.camera.fov-this.cameraRig.fov)>.01){this.camera.fov=this.cameraRig.fov;this.camera.updateProjectionMatrix();}
+ }
  this.camera.updateMatrixWorld();
  const labels:DriverLabel[]=[];
  for(const [id,e] of this.remote){
@@ -209,7 +257,7 @@ export class RaceEngine{
  for(const label of placed){
   const element=this.remote.get(label.id)?.label??this.ai[Number(label.id.slice(3))]?.label;if(!element)continue;const style=element.style;style.display='block';style.transform=`translate3d(${label.x.toFixed(1)}px,${label.y.toFixed(1)}px,0) translate(-50%,-100%)`;const width=`${label.width}px`;if(style.width!==width)style.width=width;style.opacity=String(label.opacity);
  }
- const shadowStep=104/this.sun.shadow.mapSize.x,sx=Math.round(s.x/shadowStep)*shadowStep,sz=Math.round(s.z/shadowStep)*shadowStep;this.sun.position.set(sx-120,160,sz-100);this.sun.target.position.set(sx,0,sz);this.sun.target.updateMatrixWorld();const dummy=this.particleDummy;let smokeChanged=false;this.smokeData.forEach((p,i)=>{if(p.life<=0)return;smokeChanged=true;p.life=Math.max(0,p.life-dt*.7);dummy.position.set(p.x,p.y+(1-p.life)*2,p.z);dummy.scale.setScalar(p.life>0?(1-p.life)*3+.4:0);dummy.updateMatrix();this.smoke.setMatrixAt(i,dummy.matrix);});if(smokeChanged)this.smoke.instanceMatrix.needsUpdate=true;
+ const shadowStep=104/this.sun.shadow.mapSize.x,sx=Math.round(anchor.x/shadowStep)*shadowStep,sz=Math.round(anchor.z/shadowStep)*shadowStep;this.sun.position.set(sx-120,160,sz-100);this.sun.target.position.set(sx,0,sz);this.sun.target.updateMatrixWorld();const dummy=this.particleDummy;let smokeChanged=false;this.smokeData.forEach((p,i)=>{if(p.life<=0)return;smokeChanged=true;p.life=Math.max(0,p.life-dt*.7);dummy.position.set(p.x,p.y+(1-p.life)*2,p.z);dummy.scale.setScalar(p.life>0?(1-p.life)*3+.4:0);dummy.updateMatrix();this.smoke.setMatrixAt(i,dummy.matrix);});if(smokeChanged)this.smoke.instanceMatrix.needsUpdate=true;
  this.audio?.update(s.speed,this.input.throttle&&!this.paused,this.paused?0:s.slip,s.boosting&&!this.paused,this.paused||this.done?0:this.volume);if(this.audio&&this.pit.phase==='service'&&!this.paused){const gun=this.pit.service>.65&&this.pit.service<1.05||this.pit.service>2.2&&this.pit.service<2.7;this.audio.noiseGain.gain.setTargetAtTime(gun?this.volume*.2:0,this.audio.ctx.currentTime,.02);}if(!this.paused&&!this.done)this.adaptive.sample(rawDt);else this.adaptive.reset();const water=this.scene.userData.water as THREE.Mesh<THREE.PlaneGeometry,THREE.MeshPhysicalMaterial>|undefined;if(water?.material.normalMap)water.material.normalMap.offset.x=now*.000001;if(this.adaptive.constrained&&!this.shadowsReduced){this.shadowsReduced=true;this.sun.castShadow=false;this.host.dataset.dynamicShadows='off';}this.shadowElapsed+=dt;const shadowRate=this.quality==='high'?30:12;if(this.sun.castShadow&&this.shadowElapsed>=1/shadowRate){this.renderer.shadowMap.needsUpdate=true;this.shadowElapsed=0;}const renderBegan=performance.now();this.renderer.render(this.scene,this.camera);const renderMs=performance.now()-renderBegan;
  this.hudTick+=dt;if(this.hudTick>=.1){this.host.dataset.frameMs=(rawDt*1000).toFixed(1);this.host.dataset.cpuMs=(performance.now()-frameBegan).toFixed(1);this.host.dataset.renderMs=renderMs.toFixed(1);this.host.dataset.triangles=String(this.renderer.info.render.triangles);this.hudTick=0;const standings=this.standings();this.onHUD({networkWaiting:this.config.mode==='multi'&&!this.config.startsAt,cameraMode:this.cameraMode,rpm:powertrain(s.speed,this.input.throttle,s.reversing).shift,throttle:this.input.throttle,brake:this.input.brake,compound:this.tires.compound,tireWear:this.tires.wear,punctures:this.tires.punctures,carModel:this.car.userData.assetStatus,tireTemp:this.tires.temperature,pitPhase:this.pit.phase,pitRequested:this.pit.requested,pitNext:this.pit.next,pitService:this.pit.service,pitStops:this.pit.stops,pitDistance:((.02-this.tracker.last+1)%1)*this.length,assist:this.assist,loading:false,speed:s.speed*3.6,gear:powertrain(s.speed,this.input.throttle,s.reversing).gear,nitro:s.nitro,lap:Math.min(this.config.laps,this.tracker.lap+1),time:this.finish.finishedAt??this.time,bestLap:Number.isFinite(this.bestLap)?this.bestLap:0,position:this.position(),total:1+this.ai.length+this.remote.size,drift:this.drift,drifting:this.input.drift&&s.speed>10&&s.slip>1,boosting:s.boosting,countdown:this.countdown,progress:this.tracker.progress,fps:this.adaptive.fps,renderScale:this.adaptive.scale,drawCalls:this.renderer.info.render.calls,map:[{id:this.localId||'you',name:'YOU',x:s.x,z:s.z,yaw:s.yaw,color:this.owned.color,number:(this.config.grid??0)+1,you:true},...this.ai.map((a,i)=>({id:`ai-${i}`,name:a.name,x:a.car.position.x,z:a.car.position.z,yaw:a.car.rotation.y,color:'#dce2e8',number:i+2,you:false})),...[...this.remote.entries()].map(([id,a])=>({id,name:a.name,x:a.car.position.x,z:a.car.position.z,yaw:a.car.rotation.y,color:a.color,number:a.number,you:false}))],standings});}
  };

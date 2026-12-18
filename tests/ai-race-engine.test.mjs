@@ -1,3 +1,4 @@
+import {finishBays} from '../app/game/finish-garage.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createServer} from 'vite';
@@ -20,7 +21,7 @@ try{({RaceEngine,trackCurve}=await server.ssrLoadModule('/app/game/scene.ts'));(
 
 function race(trackId='melbourne',laps=3,count=19){
  const e=Object.create(RaceEngine.prototype),track=TRACKS.find(t=>t.id===trackId),curve=trackCurve(track),controls=new DriveInput();
- Object.assign(e,{config:{id:'engine-test',mode:'quick',track:trackId,laps,difficulty:1},curve,length:curve.getLength(),points:curve.getSpacedPoints(700),controls,input:controls.state,steering:new DriverSteering(),sensitivity:DEFAULT_SENSITIVITY,finish:new RaceFinish(),impact:new ImpactBounce(),model:CARS[0],owned:{engine:0,handling:0,nitro:0},tracker:new LapTracker(),state:{x:7,z:0,yaw:0,vx:0,vz:0,steer:0,nitro:100,speed:0,slip:0,boosting:false},tires:new TireSet(),pit:new PitStop(),pitLane:new PitLane(curve),car:new THREE.Group(),ai:[],remote:new Map(),time:0,done:false,drift:0,lastLap:0,bestLap:Infinity,topSpeed:0,smokeData:[],smokeIndex:0,onFinish:()=>{}});
+ Object.assign(e,{bays:finishBays(curve),config:{id:'engine-test',mode:'quick',track:trackId,laps,difficulty:1},curve,length:curve.getLength(),points:curve.getSpacedPoints(700),controls,input:controls.state,steering:new DriverSteering(),sensitivity:DEFAULT_SENSITIVITY,finish:new RaceFinish(),impact:new ImpactBounce(),model:CARS[0],owned:{engine:0,handling:0,nitro:0},tracker:new LapTracker(),state:{x:7,z:0,yaw:0,vx:0,vz:0,steer:0,nitro:100,speed:0,slip:0,boosting:false},tires:new TireSet(),pit:new PitStop(),pitLane:new PitLane(curve),car:new THREE.Group(),ai:[],remote:new Map(),time:0,done:false,drift:0,lastLap:0,bestLap:Infinity,topSpeed:0,smokeData:[],smokeIndex:0,onFinish:()=>{}});
  e.aiPlan=aiSpeedPlan(e.points.slice(0,-1),1);
  for(let i=0;i<count;i++){
   const t=.005+i*.0028,lane=i%2?3:-3,p=curve.getPointAt(t),d=curve.getTangentAt(t),car=new THREE.Group(),driver=new AIDriver(aiDriverSeed('engine-test',i),1),tires=new TireSet();tires.fit(driver.compound);
@@ -50,7 +51,7 @@ test('finishing the player stops velocity and reports once while the unfinished 
  const e=race('melbourne',1,1),p=e.curve.getPointAt(0),d=e.curve.getTangentAt(0);let results=0;
  Object.assign(e.state,{x:p.x,z:p.z,yaw:Math.atan2(-d.x,-d.z),speed:40,vx:d.x*40,vz:d.z*40,boosting:true});
  Object.assign(e.tracker,{last:.999,progress:.999,sector:3});e.onFinish=()=>{results++;};e.fixed(1/120);
- assert.equal(e.done,true);assert.equal(results,1);assert.equal(e.state.speed,0);assert.equal(e.state.vx,0);assert.equal(e.state.vz,0);assert.equal(e.state.boosting,false);assert.equal(e.simulating,true);
+ assert.equal(e.done,true);assert.equal(e.state.x,e.bays[0].x);assert.equal(e.state.z,e.bays[0].z);assert.equal(e.networkState.finished,true);assert.equal(e.networkState.progress,1);assert.equal(results,1);assert.equal(e.state.speed,0);assert.equal(e.state.vx,0);assert.equal(e.state.vz,0);assert.equal(e.state.boosting,false);assert.equal(e.simulating,true);
  const progress=e.ai[0].t,finishedTime=e.finish.finishedAt;
  for(let i=0;i<120;i++)e.fixed(1/120);
  assert.ok(e.ai[0].t>progress);assert.equal(results,1);assert.equal(e.finish.finishedAt,finishedTime);assert.equal(e.standings().find(d=>!d.you).finished,false);
@@ -66,7 +67,7 @@ for(const track of ['melbourne','neon'])test(`19-car race on ${track} completes,
  assert.ok(stoppedAt,`unfinished: ${e.ai.map((a,i)=>`${i}: ${a.t.toFixed(2)} laps, ${a.speed.toFixed(1)} m/s, lane ${a.lane.toFixed(1)}, ${a.pit.phase}`).join('; ')}`);
  const order=e.standings().filter(d=>!d.you).map(d=>d.id),positions=e.ai.map(a=>a.t);
  for(let i=0;i<120;i++)e.fixed(1/60);
- e.ai.forEach((a,i)=>{assert.ok(a.pit.stops>=1);assert.ok(a.t>=3&&a.t<3.2);assert.ok(Math.abs(a.t-positions[i])<.0001);assert.equal(a.speed,0);});
+ e.ai.forEach((a,i)=>{assert.ok(a.pit.stops>=1);assert.ok(a.t>=3&&a.t<3.2);assert.ok(Math.abs(a.t-positions[i])<.0001);assert.equal(a.speed,0);assert.equal(a.car.position.x,e.bays[i+1].x);assert.equal(a.car.position.z,e.bays[i+1].z);});
  assert.deepEqual(e.standings().filter(d=>!d.you).map(d=>d.id),order);
  t.diagnostic(`All 19 finished and stopped by ${stoppedAt.toFixed(1)}s; ${e.ai.reduce((n,a)=>n+a.pit.stops,0)} completed pit services.`);
 });
@@ -130,10 +131,10 @@ test('a stopped racer can be pushed backwards by a frontal hit before recovering
  assert.ok(a.t<progress-.0003);assert.deepEqual(a.tires.damage,[0,0,0,0]);
 });
 
-test('a stopped finisher remains pushable without restarting its race or changing its result',()=>{
+test('a finisher is excluded from contact even if its last pose overlaps the track',()=>{
  const {e,a}=stoppedCarContact(true,true),time=a.finish.finishedAt,lane=a.lane;
  for(let i=0;i<40;i++)e.fixed(1/120);
- assert.ok(a.lane<lane-.5);
+ assert.equal(a.lane,lane);assert.equal(a.pushBack??0,0);
  for(let i=0;i<120*15;i++)e.fixed(1/120);
  assert.equal(a.speed,0);assert.equal(a.finish.finishedAt,time);assert.equal(e.standings().find(d=>!d.you).progress,3);
  assert.deepEqual(a.tires.damage,[0,0,0,0]);

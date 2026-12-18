@@ -8,7 +8,7 @@ const validState=(s:LiveState)=>s&&[s.x,s.z,s.yaw,s.speed,s.progress,s.sequence]
  &&[s.vx,s.vz].every(v=>v===undefined||typeof v==='number'&&Number.isFinite(v)&&Math.abs(v)<=160)
  &&(s.steer===undefined||Number.isFinite(s.steer)&&Math.abs(s.steer)<=.6)&&(s.lift===undefined||Number.isFinite(s.lift)&&s.lift>=0&&s.lift<=.12)
  &&(s.compound===undefined||['soft','medium','hard'].includes(s.compound))&&(s.punctures===undefined||Number.isInteger(s.punctures)&&s.punctures>=0&&s.punctures<=15)
- &&(s.resetId===undefined||Number.isSafeInteger(s.resetId)&&s.resetId>=0)&&[s.finished,s.reversing,s.boosting].every(v=>v===undefined||typeof v==='boolean');
+ &&(s.resetId===undefined||Number.isSafeInteger(s.resetId)&&s.resetId>=0)&&[s.finished,s.inPit,s.reversing,s.boosting].every(v=>v===undefined||typeof v==='boolean');
 
 /** HTTP carries membership/results/signalling; unordered datagrams carry live motion.
  * An old packet must never hold up the next frame. HTTP remains available on networks

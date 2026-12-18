@@ -3,6 +3,7 @@ import "./globals.css";
 import "./refined.css";
 import "./race.css";
 import "./race-polish.css";
+import "./finish.css";
 
 export const metadata: Metadata = {
   title: "APEX Formula — Grand Prix Racing",

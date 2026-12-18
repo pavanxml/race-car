@@ -1,0 +1,60 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as THREE from 'three';
+import { TRACKS } from '../app/game/data.ts';
+import { CircuitPath } from '../app/game/road-motion.ts';
+import { finishBays } from '../app/game/finish-garage.ts';
+import { RemoteCar } from '../app/game/remote-car.ts';
+
+const curveFor = track => new THREE.CatmullRomCurve3(track.points.map(([x,z])=>new THREE.Vector3(x,0,z)),true,'centripetal');
+function packet(path,at,lane,speed,sequence){
+ const {x,z,heading:yaw}=path.point(at,lane);
+ return {x,z,yaw,speed,sequence,vx:-Math.sin(yaw)*speed,vz:-Math.cos(yaw)*speed};
+}
+
+test('all circuits have 20 separate garage spaces clear of the racing line and pit centre',()=>{
+ for(const track of TRACKS){
+  const curve=curveFor(track),road=new CircuitPath(curve.getSpacedPoints(700),curve.getLength());
+  const bays=finishBays(curve);
+  assert.equal(bays.length,20);
+  for(const [i,bay] of bays.entries()){
+   assert.ok(road.project(bay).lane<-27,track.id);
+   for(const other of bays.slice(i+1))assert.ok(Math.hypot(other.x-bay.x,other.z-bay.z)>3,track.id);
+  }
+ }
+});
+
+test('12 independent drivers on each track stay in their lanes through delayed bends and the lap seam',()=>{
+ for(const track of TRACKS){
+  const curve=curveFor(track),road=new CircuitPath(curve.getSpacedPoints(700),curve.getLength());
+  for(let i=0;i<12;i++){
+   const car=new RemoteCar(road),lane=i-5.5,at=road.length*i/12-20;
+   car.push(packet(road,at,lane,50,1),0,0,0);
+   for(const ms of [50,300,550,700]){
+    const pose=car.sample(ms),expected=road.point(at+ms*.05,lane);
+    assert.ok(Math.hypot(expected.x-pose.x,expected.z-pose.z)<1.4,track.id);
+    assert.ok(Math.abs(road.project(pose).lane)<7,track.id);
+   }
+   car.push(packet(road,at+50,lane,50,2),1000,1000,0);
+   assert.ok(Math.abs(road.project(car.sample(1750)).lane)<7);
+  }
+ }
+});
+
+test('stale corrections cannot sweep across the infield, leave the pit or resurrect a finisher',()=>{
+ const curve=curveFor(TRACKS[0]),road=new CircuitPath(curve.getSpacedPoints(700),curve.getLength());
+ const car=new RemoteCar(road);
+ car.push(packet(road,40,6,60,1),0);
+ const latest=packet(road,50,-6,60,2);
+ car.push(latest,2000,2000,0);
+ assert.ok(Math.hypot(car.sample(2000).x-latest.x,car.sample(2000).z-latest.z)<.7);
+ const pit={...packet(road,120,-22,0,3),inPit:true,resetId:1};
+ car.push(pit,3000,3000,0);
+ assert.ok(Math.abs(road.project(car.sample(3500)).lane)>19);
+ const parking=finishBays(curve)[0];
+ car.push({...parking,speed:0,finished:true,sequence:4},3600);
+ assert.equal(car.sample(3600).x,parking.x);
+ assert.equal(car.sample(3600).z,parking.z);
+ assert.equal(car.push({...latest,sequence:5},3610),false);
+ assert.equal(car.sample(9000).finished,true);
+});
