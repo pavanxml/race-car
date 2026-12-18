@@ -58,3 +58,41 @@ test('stale corrections cannot sweep across the infield, leave the pit or resurr
  assert.equal(car.push({...latest,sequence:5},3610),false);
  assert.equal(car.sample(9000).finished,true);
 });
+
+test('a delayed off-track contact stays on the circuit and cannot override a newer recovery',()=>{
+ for(const track of TRACKS){
+  const curve=curveFor(track),road=new CircuitPath(curve.getSpacedPoints(700),curve.getLength());
+  for(const side of [-1,1]){
+   const car=new RemoteCar(road),at=road.length*.42;
+   const hit=packet(road,at,side*11.75,42,1);
+   hit.vx+=Math.cos(hit.yaw)*side*16;
+   hit.vz-=Math.sin(hit.yaw)*side*16;
+   car.push(hit,1000,1600);
+   for(const now of [1600,1700,1900]){
+    const lane=road.project(car.sample(now)).lane;
+    assert.ok(Math.abs(lane)<8.1,track.id+' predicted lane '+lane);
+   }
+   const back=packet(road,at+39,side*4,28,3);
+   assert.ok(car.push(back,1930,1940,0));
+   assert.equal(car.push({...hit,sequence:2},1500,1950),false);
+   assert.equal(car.push({...hit,sequence:undefined},1960,1960),false);
+   const recovered=car.sample(1980);
+   assert.ok(Math.abs(road.project(recovered).lane)<5);
+   assert.equal(recovered.stale,false);
+   assert.equal(car.sample(2600).stale,true);
+  }
+ }
+});
+
+test('a delayed contact does not pull a car out of a protected pit lane or finish bay',()=>{
+ const curve=curveFor(TRACKS[0]),road=new CircuitPath(curve.getSpacedPoints(700),curve.getLength());
+ const car=new RemoteCar(road);
+ const pit={...packet(road,120,-22,0,1),inPit:true};
+ car.push(pit,1000,1650);
+ const service=car.sample(2100);
+ assert.equal(service.x,pit.x);assert.equal(service.z,pit.z);
+ const bay=finishBays(curve)[1];
+ car.push({...bay,speed:0,finished:true,sequence:2},2200,2800);
+ const parked=car.sample(3400);
+ assert.equal(parked.x,bay.x);assert.equal(parked.z,bay.z);
+});

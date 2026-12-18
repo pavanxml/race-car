@@ -18,7 +18,7 @@ import {RaceCamera,CAMERA_VIEWS} from './camera';
 import {powertrain} from './powertrain';
 import {CircuitPath} from './road-motion';
 import {finishBays,buildFinishGarage,GARAGE_HEIGHT,type FinishBay} from './finish-garage';
-import {RemoteCar,type RemoteSample} from './remote-car';
+import {RemoteCar,type RemotePose,type RemoteSample} from './remote-car';
 import type {MapDriver} from './race-awareness';
 import {DriveInput} from './drive-input';
 import {layoutDriverLabels,type DriverLabel} from './driver-labels';
@@ -88,7 +88,7 @@ export class RaceEngine{
   this.observer.observe(target);
  }
  private controls=new DriveInput();input=this.controls.state;state:VehicleState={x:0,z:0,yaw:0,vx:0,vz:0,steer:0,nitro:100,speed:0,slip:0,boosting:false};tracker=new LapTracker();frame=0;observer:ResizeObserver;time=0;lastLap=0;bestLap=Infinity;drift=0;topSpeed=0;paused=false;done=false;cameraMode=0;countdown=5;lastFrame=0;hudTick=0;volume=.6;lastCameraToggle=0;
- ai:(AIOpponent&{car:THREE.Group;name:string;impact?:ImpactBounce;label?:HTMLDivElement})[]=[];remote=new Map<string,{car:THREE.Group;motion:RemoteCar;framePose?:RemoteSample;speed:number;yaw:number;progress:number;name:string;label:HTMLDivElement;labelPoint:THREE.Vector3;number:number;color:string;lastSeen:number}>();smoke:THREE.InstancedMesh;smokeData:{x:number;y:number;z:number;life:number}[]=[];smokeIndex=0;
+ ai:(AIOpponent&{car:THREE.Group;name:string;impact?:ImpactBounce;label?:HTMLDivElement})[]=[];remote=new Map<string,{car:THREE.Group;motion:RemoteCar;framePose?:RemotePose;speed:number;yaw:number;progress:number;name:string;label:HTMLDivElement;labelPoint:THREE.Vector3;number:number;color:string;lastSeen:number}>();smoke:THREE.InstancedMesh;smokeData:{x:number;y:number;z:number;life:number}[]=[];smokeIndex=0;
  constructor(public host:HTMLElement,public config:RaceConfig,public model:Car,public owned:OwnedCar,public quality:string,public onHUD:(hud:HUD)=>void,public onFinish:(result:RaceResult)=>void,public onLoading:(progress:LoadingProgress)=>void=()=>{},public onLoadError:(message:string)=>void=()=>{}){
  const loadStarted=performance.now();
  this.renderer=rendererFor(host,quality);this.adaptive=new AdaptiveResolution(this.renderer,quality);quality=graphicsPreset(quality,deviceProfile());this.quality=quality;this.renderer.shadowMap.autoUpdate=false;this.renderer.shadowMap.needsUpdate=true;const track=TRACKS.find(t=>t.id===config.track)!;this.renderer.toneMappingExposure=track.theme==='neon'?1.02:.9;this.env=new OutdoorLight(this.renderer,this.scene,track,quality);this.curve=trackCurve(track);this.length=this.curve.getLength();this.points=this.curve.getSpacedPoints(700);this.path=new CircuitPath(this.points,this.length);this.bays=finishBays(this.curve);this.aiPlan=aiSpeedPlan(this.points.slice(0,-1),config.difficulty);this.sun=trackWorld(this.scene,track,this.curve,quality);this.pitLane=new PitLane(this.curve);this.pitLane.build(this.scene);buildFinishGarage(this.scene,this.bays);freezeScenery(this.scene);this.people=new RacePeople(this.scene,this.pitLane);this.car=makeCar(model,owned.color);this.scene.add(this.car);this.trails=new TireTrails(this.scene);
@@ -180,6 +180,7 @@ export class RaceEngine{
  // them along the lane during the shared service timer.
  const dynamic=bodies.filter(body=>!body.a.pit.active),simulated:MovingCar[]=this.done||this.pit.active?dynamic:[this.state,...dynamic];
  const impacts=this.done||this.pit.active?dynamic.map(body=>body.a.impact):[this.impact,...dynamic.map(body=>body.a.impact)];
+ let ownerContact=false;
  for(let pass=0;pass<4;pass++){
   let contacts=0;
   for(let i=0;i<simulated.length;i++)for(let j=i+1;j<simulated.length;j++){
@@ -187,11 +188,14 @@ export class RaceEngine{
    if(resolveCarPair(a,b,closing=>{impacts[i]?.hit(closing);impacts[j]?.hit(closing);}))contacts++;
   }
   if(!this.done&&this.pit.active)for(const body of dynamic)if(resolveCarContact(body,this.state))contacts++;
-  for(const [id,e] of this.remote){const pose=e.framePose;if(!pose||pose.finished||this.done||this.pit.active)continue;const direction=pose.reversing?-1:1;const signedSpeed=pose.speed*direction;
-   if(resolveCarContact(this.state,{x:pose.x,z:pose.z,yaw:pose.yaw,vx:-Math.sin(pose.yaw)*signedSpeed,vz:-Math.cos(pose.yaw)*signedSpeed},this.localId<id?-1:1,closing=>this.impact.hit(closing)))contacts++;
+  for(const [id,e] of this.remote){const pose=e.framePose;if(!pose||pose.finished||pose.inPit||pose.stale||this.done||this.pit.active)continue;const direction=pose.reversing?-1:1;const signedSpeed=pose.speed*direction;
+   if(resolveCarContact(this.state,{x:pose.x,z:pose.z,yaw:pose.yaw,vx:-Math.sin(pose.yaw)*signedSpeed,vz:-Math.cos(pose.yaw)*signedSpeed},this.localId<id?-1:1,closing=>this.impact.hit(closing))){contacts++;ownerContact=true;}
   }
   if(!contacts)break;
  }
+ // The ordinary boundary pass precedes contacts. The final contact can push
+ // an owner through the wall, so constrain it before rendering or publishing.
+ if(ownerContact)this.path.afterContact(this.state);
  for(const body of bodies){const a=body.a,dx=body.x-a.car.position.x,dz=body.z-a.car.position.z;
   if(!a.pit.active){const tangent=this.curve.getTangentAt((a.t%1+1)%1),dvx=body.vx-body.initialVx,dvz=body.vz-body.initialVz;a.t+=(dx*tangent.x+dz*tangent.z)/this.length;a.lane+=-dx*tangent.z+dz*tangent.x;applyAIContact(a,body.vx*tangent.x+body.vz*tangent.z,dvx*tangent.x+dvz*tangent.z,-dvx*tangent.z+dvz*tangent.x);}
   a.car.position.x=body.x;a.car.position.z=body.z;
@@ -212,7 +216,7 @@ export class RaceEngine{
  const focus=followed&&!followed.finished?followed:computer?.finish.finishedAt===null?
   {x:computer.car.position.x,z:computer.car.position.z,yaw:computer.car.rotation.y,speed:computer.speed}:null;
  const anchor=focus?new THREE.Vector3(focus.x,0,focus.z):this.car.position;
- const opponents=[...this.ai.filter(a=>a.finish.finishedAt===null).map(a=>a.car),...[...this.remote.values()].filter(e=>e.framePose&&!e.framePose.finished).map(e=>e.car)],nearby=opponents.filter(car=>car.position.distanceToSquared(anchor)<55**2).length;const detailDistance=this.quality==='high'?55:nearby>6?32:55;
+ const opponents=[...this.ai.filter(a=>a.finish.finishedAt===null).map(a=>a.car),...[...this.remote.values()].filter(e=>e.framePose&&!e.framePose.finished&&!e.framePose.inPit&&!e.framePose.stale).map(e=>e.car)],nearby=opponents.filter(car=>car.position.distanceToSquared(anchor)<55**2).length;const detailDistance=this.quality==='high'?55:nearby>6?32:55;
  for(const a of this.ai){a.car.visible=a.car.position.distanceToSquared(anchor)<420**2;updateRacingDistanceLOD(a.car,a.car.position.distanceToSquared(anchor),detailDistance);}
  for(const a of this.ai)for(const wheel of a.car.children){const spin=wheel.getObjectByName('wheel-spin');if(spin&&!this.paused)spin.rotation.x-=(a.speed+(a.pushBack??0))*dt/(a.car.userData.wheelRadius??.445);}
  for(const e of this.remote.values()){
@@ -228,11 +232,7 @@ export class RaceEngine{
  separateVisibleCars(visibleBodies);
  for(const body of visibleBodies){
   if(this.remote.size&&(body.x!==body.car.position.x||body.z!==body.car.position.z)){
-   const old=this.path.project(body.car.position),now=this.path.project(body);
-   if(Math.abs(old.lane)<=10.75&&Math.abs(now.lane)>Math.max(8,Math.abs(old.lane))){
-    const safe=this.path.point(now.at,Math.sign(now.lane)*Math.max(8,Math.abs(old.lane)));
-    body.x=safe.x;body.z=safe.z;
-   }
+   this.path.confine(body);
   }
   body.car.position.x=body.x;body.car.position.z=body.z;
  }

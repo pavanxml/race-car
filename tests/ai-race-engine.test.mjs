@@ -1,3 +1,5 @@
+import {CircuitPath} from '../app/game/road-motion.ts';
+import {RemoteCar} from '../app/game/remote-car.ts';
 import {finishBays} from '../app/game/finish-garage.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -21,7 +23,7 @@ try{({RaceEngine,trackCurve}=await server.ssrLoadModule('/app/game/scene.ts'));(
 
 function race(trackId='melbourne',laps=3,count=19){
  const e=Object.create(RaceEngine.prototype),track=TRACKS.find(t=>t.id===trackId),curve=trackCurve(track),controls=new DriveInput();
- Object.assign(e,{bays:finishBays(curve),config:{id:'engine-test',mode:'quick',track:trackId,laps,difficulty:1},curve,length:curve.getLength(),points:curve.getSpacedPoints(700),controls,input:controls.state,steering:new DriverSteering(),sensitivity:DEFAULT_SENSITIVITY,finish:new RaceFinish(),impact:new ImpactBounce(),model:CARS[0],owned:{engine:0,handling:0,nitro:0},tracker:new LapTracker(),state:{x:7,z:0,yaw:0,vx:0,vz:0,steer:0,nitro:100,speed:0,slip:0,boosting:false},tires:new TireSet(),pit:new PitStop(),pitLane:new PitLane(curve),car:new THREE.Group(),ai:[],remote:new Map(),time:0,done:false,drift:0,lastLap:0,bestLap:Infinity,topSpeed:0,smokeData:[],smokeIndex:0,onFinish:()=>{}});
+ Object.assign(e,{path:new CircuitPath(curve.getSpacedPoints(700),curve.getLength()),bays:finishBays(curve),config:{id:'engine-test',mode:'quick',track:trackId,laps,difficulty:1},curve,length:curve.getLength(),points:curve.getSpacedPoints(700),controls,input:controls.state,steering:new DriverSteering(),sensitivity:DEFAULT_SENSITIVITY,finish:new RaceFinish(),impact:new ImpactBounce(),model:CARS[0],owned:{engine:0,handling:0,nitro:0},tracker:new LapTracker(),state:{x:7,z:0,yaw:0,vx:0,vz:0,steer:0,nitro:100,speed:0,slip:0,boosting:false},tires:new TireSet(),pit:new PitStop(),pitLane:new PitLane(curve),car:new THREE.Group(),ai:[],remote:new Map(),time:0,done:false,drift:0,lastLap:0,bestLap:Infinity,topSpeed:0,smokeData:[],smokeIndex:0,onFinish:()=>{}});
  e.aiPlan=aiSpeedPlan(e.points.slice(0,-1),1);
  for(let i=0;i<count;i++){
   const t=.005+i*.0028,lane=i%2?3:-3,p=curve.getPointAt(t),d=curve.getTangentAt(t),car=new THREE.Group(),driver=new AIDriver(aiDriverSeed('engine-test',i),1),tires=new TireSet();tires.fit(driver.compound);
@@ -138,4 +140,35 @@ test('a finisher is excluded from contact even if its last pose overlaps the tra
  for(let i=0;i<120*15;i++)e.fixed(1/120);
  assert.equal(a.speed,0);assert.equal(a.finish.finishedAt,time);assert.equal(e.standings().find(d=>!d.you).progress,3);
  assert.deepEqual(a.tires.damage,[0,0,0,0]);
+});
+
+test('edge contact is resolved before the next owner snapshot on both sides of the track',()=>{
+ for(const side of [-1,1]){
+  const e=race('melbourne',3,0),at=e.length*.04,pose=e.path.point(at,side*9.7);
+  const yaw=pose.heading,dx=Math.cos(yaw)*side,dz=-Math.sin(yaw)*side;
+  e.config.mode='multi';e.localId='a';e.networkSequence=10;e.serverOffset=0;
+  e.tracker.last=.04;
+  Object.assign(e.state,{x:pose.x,z:pose.z,yaw,vx:dx*2,vz:dz*2,speed:2});
+  const other={x:pose.x-dx*.6,z:pose.z-dz*.6,yaw,speed:0};
+  e.remote.set('b',{framePose:other});
+  e.fixed(1/120);
+  const lane=e.path.project(e.state).lane;
+  assert.ok(Math.abs(lane)<=8.01,'post-contact lane '+lane);
+  assert.ok(dx*e.state.vx+dz*e.state.vz<.02,'no continuing outward shove');
+  e.paused=true;
+  const packet=e.networkState;
+  const receiver=new RemoteCar(e.path);
+  receiver.push(packet,1000,1600);
+  assert.ok(Math.abs(e.path.project(receiver.sample(1700)).lane)<8.1);
+ }
+});
+
+test('a delayed opponent cannot knock the owner sideways after the contact ended',()=>{
+ const e=race('melbourne',3,0),at=.04*e.length,p=e.path.point(at,6),car=new RemoteCar(e.path);
+ e.config.mode='multi';e.localId='a';e.tracker.last=.04;
+ Object.assign(e.state,{x:p.x,z:p.z,yaw:p.heading});
+ car.push({x:p.x-.5*Math.cos(p.heading),z:p.z+.5*Math.sin(p.heading),yaw:p.heading,speed:0,sequence:1},100,700);
+ e.remote.set('b',{framePose:car.sample(730)});
+ e.fixed(1/120);
+ assert.ok(Math.hypot(e.state.x-p.x,e.state.z-p.z)<.01);
 });

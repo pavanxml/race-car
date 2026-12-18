@@ -1,3 +1,10 @@
+import {CAR_HALF_WIDTH} from './car-contact.ts';
+import {TRACK_EDGE} from './physics.ts';
+
+// Keep the outside wheels on the asphalt after contact. Free driving still
+// uses the wider curb and runoff limits from the physics model.
+export const CONTACT_LANE=TRACK_EDGE.road-CAR_HALF_WIDTH;
+export const WALL_LANE=TRACK_EDGE.barrier-TRACK_EDGE.carHalfWidth;
 type Point = {x:number;z:number};
 export type RoadPosition = {at:number;lane:number;heading:number};
 const wrapAngle = (v:number) => Math.atan2(Math.sin(v), Math.cos(v));
@@ -35,6 +42,23 @@ export class CircuitPath {
   }
   return {at:(index+fraction)*this.step,lane,heading:this.heading(index,fraction)};
  }
+ /** The caller owns this point. Never mutate a received network packet. */
+ confine(p:Point,limit=CONTACT_LANE,road=this.project(p)){
+  if(Math.abs(road.lane)<=limit)return road;
+  const lane=Math.sign(road.lane)*limit,q=this.point(road.at,lane);
+  p.x=q.x;p.z=q.z;
+  return {...road,lane,heading:q.heading};
+ }
+ afterContact(car:Point&{vx:number;vz:number;speed:number}){
+  const road=this.confine(car);
+  if(Math.abs(road.lane)<CONTACT_LANE)return;
+  const nx=Math.cos(road.heading),nz=-Math.sin(road.heading);
+  const outward=car.vx*nx+car.vz*nz;
+  if(outward*road.lane>0){
+   car.vx-=nx*outward;car.vz-=nz*outward;
+   car.speed=Math.hypot(car.vx,car.vz);
+  }
+ }
  delta(from:number,to:number) {
   const distance=to-from;
   return distance-Math.round(distance/this.length)*this.length;
@@ -52,7 +76,7 @@ export class CircuitPath {
   // Carry only a short steering impulse. A stale steering angle on a long
   // straight must not send the car through a wall or cut across a hairpin.
   const side=bound((cos*vx-sin*vz)*Math.min(.12,dt),1);
-  const lane=bound(p.lane+side,Math.max(8,Math.abs(p.lane)));
+  const lane=bound(p.lane+side,Math.max(CONTACT_LANE,Math.abs(p.lane)));
   const q=this.point(p.at+travel,lane);
   return {x:q.x,z:q.z,yaw:q.heading+wrapAngle(yaw-p.heading)*Math.exp(-Math.abs(travel)*.045)};
  }

@@ -1,8 +1,11 @@
-import type {CircuitPath,RoadPosition} from './road-motion.ts';
+import {CONTACT_LANE,WALL_LANE,type CircuitPath,type RoadPosition} from './road-motion.ts';
 export type RemoteSample={x:number;z:number;yaw:number;speed:number;vx?:number;vz?:number;steer?:number;punctures?:number;inPit?:boolean;finished?:boolean;sequence?:number;sampledAt?:number;resetId?:number;reversing?:boolean;boosting?:boolean;compound?:'soft'|'medium'|'hard';lift?:number};
-type TimedSample=RemoteSample&{road?:RoadPosition;time:number;receivedAt:number;predictionWindow:number;displayDelay:number};
+export type RemotePose=RemoteSample&{stale?:boolean};
+type TimedSample=RemoteSample&{sourceTime:number;road?:RoadPosition;time:number;receivedAt:number;predictionWindow:number;displayDelay:number};
 const clamp=(x:number,min:number,max:number)=>Math.max(min,Math.min(max,x));
 const angle=(x:number)=>Math.atan2(Math.sin(x),Math.cos(x));
+// A missed burst may be predicted visually, but cannot keep pushing another player.
+const CONTACT_MAX_AGE=350;
 const DISPLAY_DELAY=60,FULL_PREDICTION=.75,BRAKE_TIME=1;
 
 /** Source timestamps keep a passing car near its current position on both screens. */
@@ -15,15 +18,26 @@ export class RemoteCar {
  private intervals:number[]=[];
  push(sample:RemoteSample,time:number,receivedAt=time,displayDelay=DISPLAY_DELAY){
   if(![sample.x,sample.z,sample.yaw,sample.speed,time,receivedAt].every(Number.isFinite))return false;
+  const sourceTime=Math.min(time,receivedAt);
   const last=this.samples.at(-1);
   if(last?.finished&&!sample.finished)return false;
   if(last){
-   if(sample.sequence!==undefined&&last.sequence!==undefined){
-    if(sample.sequence<=last.sequence)return false;
+   if(last.sequence!==undefined){
+    if(sample.sequence===undefined||sample.sequence<=last.sequence)return false;
    }else if(time<=last.time)return false;
    // Clock synchronization may move sampledAt backwards. Sequence numbers,
    // rather than wall clocks, determine whether an owner's movement is new.
    if(time<=last.time)time=last.time+Math.max(1,receivedAt-last.receivedAt);
+  }
+  // Older builds could send a post-impact centre beyond the wall. Project it
+  // back before interpolation, even for the very first packet on a connection.
+  let road:RoadPosition|undefined;
+  if(this.path&&!sample.inPit&&!sample.finished){
+   road=this.path.project(sample);
+   if(Math.abs(road.lane)>WALL_LANE){
+    sample={...sample};
+    road=this.path.confine(sample,CONTACT_LANE,road);
+   }
   }
   const elapsed=last?(time-last.time)/1000:0;
   if(elapsed>0&&elapsed<3){this.intervals.push(elapsed);if(this.intervals.length>6)this.intervals.shift();}
@@ -35,13 +49,12 @@ export class RemoteCar {
   const before=reset?null:this.sample(receivedAt);
   // Don't interpolate an implausibly fast segment. Rebase the prediction and
   // let the bounded visual correction converge without sweeping across lanes.
-  if(reset||correction)this.samples=[];
-  if(reset)this.correction={x:0,z:0,yaw:0};
-  const projected=this.path&&!sample.inPit&&!sample.finished?this.path.project(sample):undefined;
-  const road=projected&&Math.abs(projected.lane)<=10.75?projected:undefined;
-  this.samples.push({...sample,road,time,receivedAt,predictionWindow,displayDelay:clamp(displayDelay,0,100)});if(this.samples.length>12)this.samples.shift();
+  const recovered=road&&before?.stale&&receivedAt-sourceTime<=CONTACT_MAX_AGE;
+  if(reset||correction||recovered)this.samples=[];
+  if(reset||recovered)this.correction={x:0,z:0,yaw:0};
+  this.samples.push({...sample,road,sourceTime,time,receivedAt,predictionWindow,displayDelay:clamp(displayDelay,0,100)});if(this.samples.length>12)this.samples.shift();
   const after=this.pose(receivedAt);
-  if(before&&after)this.correction={x:before.x-after.x,z:before.z-after.z,yaw:angle(before.yaw-after.yaw)};
+  if(!recovered&&before&&after)this.correction={x:before.x-after.x,z:before.z-after.z,yaw:angle(before.yaw-after.yaw)};
   if(road){
    const length=Math.hypot(this.correction.x,this.correction.z);
    // Never drag an old estimate across the infield to meet a fresh packet.
@@ -83,13 +96,21 @@ export class RemoteCar {
   const theta=turn*dt,sinc=Math.abs(turn)>.001?Math.sin(theta)/turn:dt,cosc=Math.abs(turn)>.001?(1-Math.cos(theta))/turn:0;
   return {...last,x:last.x+vx*sinc+vz*cosc,z:last.z+vz*sinc-vx*cosc,yaw:last.yaw+theta,speed:last.speed*velocityScale};
  }
- sample(now:number):RemoteSample|null{
+ sample(now:number):RemotePose|null{
   const pose=this.pose(now);if(!pose)return null;
   const dt=clamp((now-this.lastRender)/1000,0,.25),amount=1-Math.exp(-dt*12);
   const length=Math.hypot(this.correction.x,this.correction.z);
   const blend=length?Math.min(amount,(12+pose.speed*.15)*dt/length):amount;
   this.correction.x*=1-blend;this.correction.z*=1-blend;
   this.correction.yaw-=clamp(this.correction.yaw*amount,-1.5*dt,1.5*dt);this.lastRender=now;
-  return {...pose,x:pose.x+this.correction.x,z:pose.z+this.correction.z,yaw:pose.yaw+this.correction.yaw};
+  const stale=now-this.samples.at(-1)!.sourceTime>CONTACT_MAX_AGE;
+  const visible={...pose,x:pose.x+this.correction.x,z:pose.z+this.correction.z,yaw:pose.yaw+this.correction.yaw,stale};
+  // Corrections are in world space. Recheck the composed pose on bends.
+  // Preserve a fresh owner's legitimate curb position, never an old shove.
+  if(this.path&&!pose.inPit&&!pose.finished){
+   const lane=this.path.project(visible);
+   if(stale||Math.abs(lane.lane)>WALL_LANE)this.path.confine(visible,CONTACT_LANE,lane);
+  }
+  return visible;
  }
 }
