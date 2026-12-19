@@ -1,4 +1,5 @@
 import {CircuitPath} from '../app/game/road-motion.ts';
+import {FixedStepClock} from '../app/game/performance.ts';
 import {RemoteCar} from '../app/game/remote-car.ts';
 import {finishBays} from '../app/game/finish-garage.ts';
 import test from 'node:test';
@@ -23,6 +24,7 @@ try{({RaceEngine,trackCurve}=await server.ssrLoadModule('/app/game/scene.ts'));(
 
 function race(trackId='melbourne',laps=3,count=19){
  const e=Object.create(RaceEngine.prototype),track=TRACKS.find(t=>t.id===trackId),curve=trackCurve(track),controls=new DriveInput();
+ e.clock=new FixedStepClock();
  Object.assign(e,{path:new CircuitPath(curve.getSpacedPoints(700),curve.getLength()),bays:finishBays(curve),config:{id:'engine-test',mode:'quick',track:trackId,laps,difficulty:1},curve,length:curve.getLength(),points:curve.getSpacedPoints(700),controls,input:controls.state,steering:new DriverSteering(),sensitivity:DEFAULT_SENSITIVITY,finish:new RaceFinish(),impact:new ImpactBounce(),model:CARS[0],owned:{engine:0,handling:0,nitro:0},tracker:new LapTracker(),state:{x:7,z:0,yaw:0,vx:0,vz:0,steer:0,nitro:100,speed:0,slip:0,boosting:false},tires:new TireSet(),pit:new PitStop(),pitLane:new PitLane(curve),car:new THREE.Group(),ai:[],remote:new Map(),time:0,done:false,drift:0,lastLap:0,bestLap:Infinity,topSpeed:0,smokeData:[],smokeIndex:0,onFinish:()=>{}});
  e.aiPlan=aiSpeedPlan(e.points.slice(0,-1),1);
  for(let i=0;i<count;i++){
@@ -47,6 +49,43 @@ for(const hz of [60,120])test(`all 19 AI bays remain stationary for the player's
  }
  for(const [i,a] of e.ai.entries()){assert.ok(Math.abs(held[i].time-SERVICE_SECONDS)<=1/hz+.00001);assert.equal(a.pit.stops,1);assert.equal(a.tires.punctures,0);}
  for(let i=0;i<held.length;i++)for(let j=i+1;j<held.length;j++)assert.ok(held[i].position.distanceTo(held[j].position)>6,'AI cars have separate physical service bays');
+});
+
+test('the Melbourne pit crew is drawn during loading and grid visibility is restored',async()=>{
+ const e=race('melbourne',3,0),rect=new THREE.Vector4(1,2,400,300);
+ e.camera=new THREE.PerspectiveCamera();e.scene=new THREE.Scene();
+ const start=e.curve.getPointAt(0);Object.assign(e.state,{x:start.x,z:start.z});
+ assert.ok(start.distanceTo(e.pitLane.box)>75);
+ let near=false,scissor=false,draws=0;
+ e.people={prewarm:(_,p)=>{near=p.distanceTo(e.pitLane.box)<75;}};
+ e.renderer={shadowMap:{},getScissor:out=>out.copy(rect),getScissorTest:()=>scissor,
+  setScissorTest:value=>{scissor=value;},setScissor:(...args)=>args.length===1?rect.copy(args[0]):rect.set(...args),
+  async compileAsync(){assert.ok(near);},render(){assert.ok(near&&scissor);draws++;}};
+ await e.prepareGraphics();
+ assert.equal(draws,1);assert.ok(!near&&!scissor);assert.deepEqual(rect.toArray(),[1,2,400,300]);
+ assert.ok(e.renderer.shadowMap.needsUpdate);
+});
+
+test('four online views rank by visible track position rather than four different receipt times',()=>{
+ for(let local=0;local<4;local++){
+  const e=race('melbourne',3,0);
+  e.localId='d'+local;e.config.mode='multi';
+  const point=i=>e.path.point(100+i*.8,2*i-3);
+  Object.assign(e.state,point(local));e.tracker.progress=102/e.length;
+  for(let i=0;i<4;i++){
+   if(i===local)continue;
+   e.remote.set('d'+i,{car:{position:point(i)},progress:98/e.length,framePose:point(i)});
+  }
+  assert.equal(e.position(),4-local);
+ }
+});
+
+test('a suspended renderer sends stationary heartbeats instead of reissuing old velocity',()=>{
+ const e=race('melbourne',3,0);e.paused=true;
+ Object.assign(e.state,{speed:42,vx:0,vz:-42});
+ const held=e.networkState;
+ assert.equal(held.held,true);assert.equal(held.speed,0);assert.equal(held.vz,0);
+ assert.equal(e.state.speed,42);
 });
 
 test('finishing the player stops velocity and reports once while the unfinished grid continues',()=>{

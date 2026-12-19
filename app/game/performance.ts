@@ -35,10 +35,20 @@ export class FrameBudget {
 export class FixedStepClock {
  static readonly step=1/120;static readonly maxSteps=8;
  private remainder=0;
- reset(){this.remainder=0;}
+ // Share velocity in real seconds. Below 15 fps the step cap deliberately
+ // drops simulation time. A remote driver must not predict those lost metres.
+ private rate=1;
+ get motionRate(){return this.rate;}
+ reset(){this.remainder=0;this.rate=1;}
  advance(delta:number,step:()=>boolean|void){
   const dt=Number.isFinite(delta)?Math.max(0,delta):0;
-  this.remainder=Math.min(this.remainder+dt,FixedStepClock.step*FixedStepClock.maxSteps);
+  const budget=FixedStepClock.step*FixedStepClock.maxSteps;
+  if(dt>0){
+   const simulated=Math.min(dt,budget);
+   // A short moving average avoids changing the forecast on a single late frame.
+   this.rate+=(simulated/dt-this.rate)*(1-Math.exp(-Math.min(.12,dt)/.24));
+  }
+  this.remainder=Math.min(this.remainder+dt,budget);
   let count=0;
   while(this.remainder+1e-10>=FixedStepClock.step&&count<FixedStepClock.maxSteps){
    this.remainder=Math.max(0,this.remainder-FixedStepClock.step);count++;

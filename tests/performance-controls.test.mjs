@@ -18,6 +18,19 @@ test('a short steering tap responds promptly, stays symmetric, and releases quic
   assert.ok(a<.003,'release must not leave the car turning');
  }
 });
+
+test('network velocity follows capped simulation time and recovers on faster devices',()=>{
+ const clock=new FixedStepClock();
+ for(let i=0;i<30;i++)clock.advance(1/30,()=>{});
+ assert.equal(clock.motionRate,1);
+ for(let i=0;i<20;i++)clock.advance(.1,()=>{});
+ assert.ok(Math.abs(clock.motionRate-2/3)<.001);
+ for(let i=0;i<100;i++)clock.advance(1/60,()=>{});
+ assert.ok(clock.motionRate>.999);
+ clock.advance(1,()=>{});
+ clock.reset();
+ assert.equal(clock.motionRate,1);
+});
 test('high-speed steering stays controlled while hairpins keep full low-speed lock',()=>{
  const slow=new DriverSteering(),fast=new DriverSteering();let a,b;
  for(let i=0;i<240;i++){a=slow.update(1,8,DEFAULT_SENSITIVITY,1/120);b=fast.update(1,55,DEFAULT_SENSITIVITY,1/120);}

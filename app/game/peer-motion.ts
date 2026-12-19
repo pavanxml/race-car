@@ -8,13 +8,29 @@ const validState=(s:LiveState)=>s&&[s.x,s.z,s.yaw,s.speed,s.progress,s.sequence]
  &&[s.vx,s.vz].every(v=>v===undefined||typeof v==='number'&&Number.isFinite(v)&&Math.abs(v)<=160)
  &&(s.steer===undefined||Number.isFinite(s.steer)&&Math.abs(s.steer)<=.6)&&(s.lift===undefined||Number.isFinite(s.lift)&&s.lift>=0&&s.lift<=.12)
  &&(s.compound===undefined||['soft','medium','hard'].includes(s.compound))&&(s.punctures===undefined||Number.isInteger(s.punctures)&&s.punctures>=0&&s.punctures<=15)
- &&(s.resetId===undefined||Number.isSafeInteger(s.resetId)&&s.resetId>=0)&&[s.finished,s.inPit,s.reversing,s.boosting].every(v=>v===undefined||typeof v==='boolean');
+ &&(s.resetId===undefined||Number.isSafeInteger(s.resetId)&&s.resetId>=0)&&[s.held,s.finished,s.inPit,s.reversing,s.boosting].every(v=>v===undefined||typeof v==='boolean');
 
 /** HTTP carries membership/results/signalling; unordered datagrams carry live motion.
  * An old packet must never hold up the next frame. HTTP remains available on networks
  * that cannot establish a direct connection (including restrictive mobile NATs).
  */
 export class PeerMotion {
+ private lastSent=-Infinity;
+ private readySince?:number;
+ // Start the shared countdown only once direct movement is flowing. If a
+ // network cannot use WebRTC, let the existing room relay take over instead.
+ readyToStart(loaded:boolean){
+  if(!loaded){this.readySince=undefined;return false;}
+  const now=this.now();
+  this.readySince??=now;
+  // An offer or answer may still be in transit after a slow client loads.
+  // Give those links extra time without holding a relay-only room forever.
+  const negotiating=this.peers.some(p=>{
+   const link=this.links.get(p.id);
+   return link&&link.pc.signalingState!=='closed'&&link.received===-Infinity;
+  });
+  return this.active||now-this.readySince>=(negotiating?12000:6500);
+ }
  private links=new Map<string,Link>();private peers:MotionPeer[]=[];private me='';private disposed=false;
  private state:()=>LiveState|undefined;private receive:(id:string,state:LiveState,time:number,received:number)=>void;
  private create:()=>RTCPeerConnection;private now:()=>number;
@@ -67,20 +83,24 @@ export class PeerMotion {
     if(message.kind!=='state'||!Number.isFinite(message.t)||!validState(message.state))return;
     link.received=now;
     // Map the sender's monotonic clock to ours, independently of HTTP/server clocks.
-    const time=link.offset===undefined?now:Math.max(now-500,Math.min(now,message.t+link.offset));
+    const time=link.offset===undefined?now:Math.max(now-5000,Math.min(now,message.t+link.offset));
     this.receive(id,message.state,time,now);
    }catch{/* A malformed packet cannot interrupt the render loop. */}
   };
  }
  tick(){
-  if(this.disposed)return;const now=this.now();let state:LiveState|undefined;
+  if(this.disposed)return;
+  const now=this.now();
+  if(now-this.lastSent<32)return;
+  this.lastSent=now;
+  let state:LiveState|undefined;
   for(const [id,link] of this.links){
    const channel=link.channel;
    if(now-link.created>15000&&(channel?.readyState!=='open'||now-link.received>5000)){this.close(id);continue;}
    if(channel?.readyState!=='open'||channel.bufferedAmount>8192)continue;
    try{
     if(now-link.ping>=1000){link.ping=now;channel.send(JSON.stringify({kind:'ping',t:now}));}
-    state??=this.state();if(state){const time=Number.isFinite(state.frameTime)?Math.max(now-1000,Math.min(now,state.frameTime!)):now;channel.send(JSON.stringify({kind:'state',t:time,state}));}
+    state??=this.state();if(state){const time=Number.isFinite(state.frameTime)?Math.max(now-5000,Math.min(now,state.frameTime!)):now;channel.send(JSON.stringify({kind:'state',t:time,state}));}
    }catch{this.failed(id,link);}
   }
  }

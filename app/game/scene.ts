@@ -69,7 +69,7 @@ export type HUD={networkWaiting:boolean;cameraMode:number;rpm:number;throttle:bo
 export class RaceEngine{
  private loadingAbort=new AbortController();private finish=new RaceFinish();private impact=new ImpactBounce();
  sensitivity=DEFAULT_SENSITIVITY;private steering=new DriverSteering();private clock=new FixedStepClock();private cameraRig=new RaceCamera();private lastSpeed=0;private bodyPitch=0;private bodyRoll=0;private shadowElapsed=0;private shadowsReduced=false;private viewportWidth=1;private viewportHeight=1;private aiPlan:ReturnType<typeof aiSpeedPlan>;
- tires=new TireSet();pit=new PitStop();pitLane:PitLane;people:RacePeople;assist=false;steeringAxis:number|undefined;inputBlocked=false;serverOffset=0;private clockSynced=false;private networkSequence=Date.now()*1000;private resetId=0;private localId='';
+ tires=new TireSet();pit=new PitStop();pitLane:PitLane;people:RacePeople;assist=false;steeringAxis:number|undefined;inputBlocked=false;serverOffset=0;private clockSynced=false;onMotionFrame?:()=>void;private simulatedAt=0;private networkSequence=Date.now()*1000;private resetId=0;private localId='';
  renderer:THREE.WebGLRenderer;scene=new THREE.Scene();camera=new THREE.PerspectiveCamera(54,1,.035,1800);env:OutdoorLight;ready=false;disposed=false;warming:Promise<void>;trails:TireTrails;adaptive:AdaptiveResolution;camTarget=new THREE.Vector3();lookTarget=new THREE.Vector3();cameraYaw=0;lastView=-1;particleDummy=new THREE.Object3D();car:THREE.Group;curve:THREE.CatmullRomCurve3;points:THREE.Vector3[];length:number;sun:THREE.DirectionalLight;audio?:EngineAudio;
  private path:CircuitPath;
  private bays:FinishBay[];
@@ -105,10 +105,37 @@ export class RaceEngine{
   {label:'Loading circuit surfaces',ready:texturesReady()},
   {label:'Preparing circuit lighting',ready:this.env.ready},
   {label:'Preparing drivers and pit crew',ready:this.people.ready},
- ],async()=>{if(this.disposed)return;this.people.prewarm(this.pit,new THREE.Vector3(this.state.x,0,this.state.z));await this.renderer.compileAsync(this.scene,this.camera);},this.onLoading,this.loadingAbort.signal)
+ ],()=>this.prepareGraphics(),this.onLoading,this.loadingAbort.signal,config.mode==='multi'?40000:15000)
  .then(()=>{if(!this.disposed){this.ready=true;this.host.dataset.loadMs=Math.round(performance.now()-loadStarted).toString();}})
  .catch(error=>{if(!this.disposed){console.error('Race loading failed',error);this.onLoadError(error instanceof Error&&error.name==='LoadingTimeoutError'?error.message:'A car or circuit file could not load. Please retry or reopen the app.');}});
  this.frame=requestAnimationFrame(this.animate);
+ }
+ private async prepareGraphics(){
+  if(this.disposed)return;
+  // The grid is often outside the crew's 75 m visibility radius. Draw their
+  // skinned meshes once during loading to upload the textures and bone data.
+  const renderer=this.renderer,box=this.pitLane.box,view=this.camera.clone();
+  const start=new THREE.Vector3(this.state.x,0,this.state.z);
+  view.position.copy(box).add(new THREE.Vector3(0,7,12));
+  view.lookAt(box);
+  this.people.prewarm(this.pit,box);
+  try{
+   await renderer.compileAsync(this.scene,view);
+   if(this.disposed)return;
+   // Use the race framebuffer and shaders, without flashing a pit-lane view.
+   const rect=renderer.getScissor(new THREE.Vector4()),enabled=renderer.getScissorTest();
+   try{
+    renderer.setScissor(0,0,2,2);
+    renderer.setScissorTest(true);
+    renderer.render(this.scene,view);
+   }finally{
+    renderer.setScissor(rect);
+    renderer.setScissorTest(enabled);
+    renderer.shadowMap.needsUpdate=true;
+   }
+  }finally{
+   if(!this.disposed)this.people.prewarm(this.pit,start);
+  }
  }
  cycleCamera(){this.cameraMode=(this.cameraMode+1)%CAMERA_VIEWS.length;}
  unlockAudio(){if(!this.audio)try{this.audio=new EngineAudio(this.volume);}catch{}}
@@ -118,7 +145,13 @@ export class RaceEngine{
  blur=()=>{this.steering.reset();this.controls.clear();};
  reset(){if(this.pit.active||this.done)return;this.resetId++;this.steering.reset();this.state.steer=0;this.state.reverseHold=0;this.state.reversing=false;const t=this.tracker.last,p=this.curve.getPointAt(t),d=this.curve.getTangentAt(t);this.state.x=p.x;this.state.z=p.z;this.state.yaw=Math.atan2(-d.x,-d.z);this.state.vx=this.state.vz=this.state.speed=0;this.cameraYaw=this.state.yaw;this.lastView=-1;this.cameraRig.reset();this.lastSpeed=0;}
  syncStart(startsAt:number|null,serverNow:number,sentAt:number){if(Number.isFinite(serverNow)){const offset=serverNow-(sentAt+Date.now())/2;this.serverOffset=this.clockSynced?THREE.MathUtils.lerp(this.serverOffset,offset,.15):offset;this.clockSynced=true;}if(startsAt)this.config.startsAt=startsAt;}
- get networkState(){const suspended=this.done||this.paused||document.hidden,now=performance.now(),age=suspended||!this.lastFrame?0:Math.min(1000,now-this.lastFrame);return {sequence:++this.networkSequence,frameTime:now-age,sampledAt:Date.now()+this.serverOffset-age,resetId:this.resetId,compound:this.tires.compound,inPit:this.pit.active,lift:this.done?0:this.pit.phase==='service'?.12:this.impact.lift,reversing:!!this.state.reversing,boosting:this.state.boosting,ready:this.ready&&!this.inputBlocked,punctures:this.tires.punctures,steer:this.state.steer,vx:suspended?0:this.state.vx,vz:suspended?0:this.state.vz,x:this.state.x,z:this.state.z,yaw:this.state.yaw,progress:this.done?this.config.laps:Math.max(0,this.tracker.progress),speed:suspended?0:this.state.speed,finished:this.done};}
+ get networkState(){
+  // Timers can keep polling while no animation frame is being simulated.
+  // A heartbeat for a frozen frame must not keep the car racing at its old speed.
+  const now=performance.now(),age=this.simulatedAt?Math.max(0,now-this.simulatedAt):0;
+  const held=!this.done&&(this.paused||document.hidden||age>180),suspended=this.done||held;
+  const movement=this.clock.motionRate;
+  return {held,sequence:++this.networkSequence,frameTime:now-age,sampledAt:Date.now()+this.serverOffset-age,resetId:this.resetId,compound:this.tires.compound,inPit:this.pit.active,lift:this.done?0:this.pit.phase==='service'?.12:this.impact.lift,reversing:!!this.state.reversing,boosting:this.state.boosting,ready:this.ready&&!!this.simulatedAt&&!this.inputBlocked&&!held,punctures:this.tires.punctures,steer:this.state.steer,vx:suspended?0:this.state.vx*movement,vz:suspended?0:this.state.vz*movement,x:this.state.x,z:this.state.z,yaw:this.state.yaw,progress:this.done?this.config.laps:Math.max(0,this.tracker.progress),speed:suspended?0:this.state.speed,finished:this.done};}
  setPeers(peers:{id:string;online:boolean;car:string;color:string;name:string;updated:number;state:RemoteSample&{progress:number;left?:boolean}}[],me:string){
  this.localId=me;const received=performance.now(),serverNow=Date.now()+this.serverOffset;
  const present=new Map(peers.filter(p=>p.id!==me).map(p=>[p.id,p]));
@@ -144,13 +177,13 @@ export class RaceEngine{
  }
  }
 
- receivePeer(id:string,state:RemoteSample&{progress:number},time:number,received=performance.now(),displayDelay=60){
+ receivePeer(id:string,state:RemoteSample&{progress:number},time:number,received=performance.now(),direct=false){
   const entry=this.remote.get(id);if(!entry)return;
   if(state.finished){
    // Also park older clients which still send a stopped car on the finish line.
    state={...state,...this.bays[entry.number-1],speed:0,vx:0,vz:0,lift:0,progress:this.config.laps};
   }
-  if(!entry.motion.push(state,time,received,displayDelay))return;
+  if(!entry.motion.push(state,time,received,direct?15:60,direct))return;
   entry.lastSeen=received;entry.speed=state.finished?0:state.speed;entry.yaw=state.yaw;entry.progress=state.progress;
  }
 
@@ -207,9 +240,24 @@ export class RaceEngine{
  if(justFinished)this.onFinish({time:this.finish.finishedAt??this.time,bestLap:this.bestLap,position:this.position(),drift:Math.floor(this.drift),topSpeed:this.topSpeed,pitStops:this.pit.stops,compound:this.tires.compound,tireWear:this.tires.wear});
  }
  private get simulating(){return !this.done||this.ai.some(a=>a.finish.finishedAt===null||a.speed>.001||Math.abs(a.pushSpeed??0)>.01||Math.abs(a.pushBack??0)>.01||(a.impact?.lift??0)>0);}
- private standings(){return [{id:'you',name:'YOU',progress:this.done?this.config.laps:this.tracker.progress,you:true,finished:this.done,finishedAt:this.finish.finishedAt},...this.ai.map((a,i)=>({id:`ai-${i}`,name:a.name,progress:a.finish.finishedAt===null?a.t:this.config.laps,you:false,finished:a.finish.finishedAt!==null,finishedAt:a.finish.finishedAt,pitService:a.pit.phase==='service'?Math.max(0,SERVICE_SECONDS-a.pit.service):undefined})),...[...this.remote.entries()].map(([id,a])=>({id,name:a.name,progress:a.progress,you:false,finished:!!a.framePose?.finished,finishedAt:null}))].sort(this.config.mode==='multi'?(a,b)=>b.progress-a.progress:compareRaceOrder);}
+ private standings(){
+  const online=this.config.mode==='multi';
+  // Compare car centres at the same render time. Keep the
+  // lap counter authoritative when a projected position wraps through zero.
+  const displayed=(progress:number,point:{x:number;z:number})=>{
+   const at=this.path.project(point).at,lapOffset=(progress%1)*this.length;
+   return Math.max(0,Math.min(this.config.laps,progress+this.path.delta(lapOffset,at)/this.length));
+  };
+  const own=online&&!this.done&&!this.pit.active?displayed(this.tracker.progress,this.state):this.tracker.progress;
+  return [{id:'you',name:'YOU',progress:this.done?this.config.laps:own,you:true,finished:this.done,finishedAt:this.finish.finishedAt},...this.ai.map((a,i)=>({id:`ai-${i}`,name:a.name,progress:a.finish.finishedAt===null?a.t:this.config.laps,you:false,finished:a.finish.finishedAt!==null,finishedAt:a.finish.finishedAt,pitService:a.pit.phase==='service'?Math.max(0,SERVICE_SECONDS-a.pit.service):undefined})),...[...this.remote.entries()].map(([id,a])=>({id,name:a.name,progress:online&&a.framePose&&!a.framePose.inPit&&!a.framePose.finished?displayed(a.progress,a.car.position):a.progress,you:false,finished:!!a.framePose?.finished,finishedAt:null}))].sort(online?(a,b)=>Number(b.finished)-Number(a.finished)||b.progress-a.progress||
+    (a.you?this.localId:a.id).localeCompare(b.you?this.localId:b.id):compareRaceOrder);
+ }
  position(){return this.standings().findIndex(a=>a.you)+1;}
- animate=(now:number)=>{const frameBegan=performance.now();this.frame=requestAnimationFrame(this.animate);if(!this.ready||document.hidden){this.lastFrame=0;this.clock.reset();this.adaptive.reset();return;}if((this.paused||!this.simulating)&&this.lastFrame&&now-this.lastFrame<50)return;const rawDt=this.lastFrame?Math.max(0,(now-this.lastFrame)/1000):0,dt=Math.min(.1,rawDt);this.lastFrame=now;for(const e of this.remote.values())e.framePose=e.motion.sample(now)??undefined;if(!this.paused&&this.simulating){if(this.config.mode==='multi'&&!this.config.startsAt)this.countdown=5;else if(this.countdown>0)this.countdown=this.config.startsAt?Math.max(0,(this.config.startsAt-Date.now()-this.serverOffset)/1000):Math.max(0,this.countdown-dt);else this.clock.advance(rawDt,()=>{this.fixed(FixedStepClock.step);return this.simulating;});}else this.clock.reset();
+ animate=(now:number)=>{const frameBegan=performance.now();this.frame=requestAnimationFrame(this.animate);if(!this.ready||document.hidden){this.lastFrame=0;this.clock.reset();this.adaptive.reset();return;}if((this.paused||!this.simulating)&&this.lastFrame&&now-this.lastFrame<50)return;const rawDt=this.lastFrame?Math.max(0,(now-this.lastFrame)/1000):0,dt=Math.min(.1,rawDt);this.lastFrame=now;for(const e of this.remote.values())e.framePose=e.motion.sample(frameBegan)??undefined;if(!this.paused&&this.simulating){if(this.config.mode==='multi'&&!this.config.startsAt)this.countdown=5;else if(this.countdown>0)this.countdown=this.config.startsAt?Math.max(0,(this.config.startsAt-Date.now()-this.serverOffset)/1000):Math.max(0,this.countdown-dt);else this.clock.advance(rawDt,()=>{this.fixed(FixedStepClock.step);return this.simulating;});}else this.clock.reset();
+ // Sample after physics, before WebGL uploads or shader compilation can block
+ // the event loop. The RAF timestamp may already be several frames old.
+ this.simulatedAt=performance.now();
+ this.onMotionFrame?.();
  showTireDamage(this.car,this.tires.punctures);updateServiceWheels(this.car,this.tires,this.pit);for(const a of this.ai){showTireDamage(a.car,a.tires.punctures);updateServiceWheels(a.car,a.tires,a.pit);}const s=this.state;this.trails.update(s.x,s.z,s.yaw,s.speed,!this.paused&&(this.input.drift||this.input.brake),dt);const motionDt=this.paused||this.done?0:dt,acceleration=motionDt>0?THREE.MathUtils.clamp((s.speed-this.lastSpeed)/motionDt,-30,15):0;this.lastSpeed=s.speed;this.bodyPitch=THREE.MathUtils.lerp(this.bodyPitch,acceleration*.0007,1-Math.exp(-motionDt*9));this.bodyRoll=THREE.MathUtils.lerp(this.bodyRoll,THREE.MathUtils.clamp(-s.steer*s.speed*s.speed*.000045,-.028,.028),1-Math.exp(-motionDt*8));const heave=Math.sin(this.time*27)*Math.min(.003,s.speed*.00005);this.car.position.set(s.x,this.done?GARAGE_HEIGHT:.025+(this.pit.phase==='service'?.12:heave+this.impact.lift),s.z);this.people.update(this.time,this.pit,this.car.position);this.car.rotation.set(this.bodyPitch,s.yaw,this.bodyRoll);const head=this.car.getObjectByName('driver-head');if(head){head.visible=this.cameraMode!==1;head.rotation.y=s.steer*1.4;}this.car.userData.driver?.update(this.time,s.steer,this.cameraMode===1&&this.pit.phase!=='service');const wheel=this.car.getObjectByName('driver-wheel');if(wheel)wheel.rotation.z=-s.steer*3;const display=this.car.getObjectByName('wheel-display') as THREE.Mesh|undefined;if(display){const telemetry=powertrain(s.speed,this.input.throttle,s.reversing);display.userData.update?.(telemetry.gear,Math.round(s.speed*3.6),telemetry.shift);}this.car.children.forEach(o=>{if(o.name==='front-wheel')o.rotation.y=s.steer;const spin=o.getObjectByName('wheel-spin');if(spin&&!this.paused)spin.rotation.x-=(s.reversing?-s.speed:s.speed)*dt/(this.car.userData.wheelRadius??.445);if(o.name==='boost')o.visible=s.boosting&&!this.paused;if(o.name==='drs-wing')o.rotation.x=THREE.MathUtils.lerp(o.rotation.x,s.boosting?(o.userData.openAngle??-.02):(o.userData.closedAngle??-.34),Math.min(1,dt*6));});
  const followed=this.watched&&this.remote.get(this.watched)?.framePose;
  const computer=this.watched?.startsWith('ai-')?this.ai[Number(this.watched.slice(3))]:undefined;

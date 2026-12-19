@@ -24,6 +24,38 @@ test('all circuits have 20 separate garage spaces clear of the racing line and p
  }
 });
 
+test('a stalled live grid cannot extrapolate through the pack or revive a frozen heartbeat',()=>{
+ const curve=curveFor(TRACKS[0]),road=new CircuitPath(curve.getSpacedPoints(700),curve.getLength());
+ for(const speed of [12,21,65])for(const lane of [-7.94,7.94]){
+  const remote=new RemoteCar(road);
+  for(let i=0;i<5;i++)remote.push(packet(road,70+(i-4)*speed*.05,lane,speed,i),i*50,i*50+10,15,true);
+  const stuck=remote.sample(2650);
+  assert.ok(stuck.stale);assert.equal(stuck.speed,0);
+  assert.ok(Math.abs(road.delta(70,road.project(stuck).at))<speed*.16,'bounded coast');
+  assert.ok(Math.abs(road.project(stuck).lane)<8);
+  const held={...packet(road,70,lane,speed,6),held:true};
+  remote.push(held,200,2700,15,true);
+  assert.equal(remote.sample(2750).speed,0);
+  assert.ok(remote.sample(2750).stale);
+  assert.ok(Math.abs(road.delta(70,road.project(remote.sample(2750)).at))<.1);
+  remote.push(packet(road,71,lane,speed,7),2750,2760,15,true);
+  assert.equal(remote.sample(2770).stale,false);
+  assert.ok(Math.abs(road.delta(71,road.project(remote.sample(2770)).at))<.6);
+ }
+});
+
+test('a late poll cannot replace an active live feed, and the relay takes over if it drops',()=>{
+ const curve=curveFor(TRACKS[0]),road=new CircuitPath(curve.getSpacedPoints(700),curve.getLength());
+ const remote=new RemoteCar(road);
+ remote.push(packet(road,70,4,20,1),1000,1010,15,true);
+ assert.equal(remote.push(packet(road,68,-4,20,2),800,1100),false);
+ assert.ok(road.project(remote.sample(1100)).lane>3);
+ assert.ok(remote.push(packet(road,76,4,20,3),1300,1310));
+ assert.ok(remote.push(packet(road,77,4,20,4),1350,1360,15,true));
+ assert.ok(remote.push({...packet(road,0,0,0,5),finished:true},1350,1360));
+ assert.ok(remote.sample(1360).finished);
+});
+
 test('12 independent drivers on each track stay in their lanes through delayed bends and the lap seam',()=>{
  for(const track of TRACKS){
   const curve=curveFor(track),road=new CircuitPath(curve.getSpacedPoints(700),curve.getLength());
