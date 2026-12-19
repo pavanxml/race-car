@@ -3,7 +3,7 @@ import type {RemoteSample} from './remote-car';
 export type LiveState=RemoteSample&{progress:number;frameTime?:number};
 export type MotionSignal={session:string;type:'offer'|'answer';sdp:string;candidates:RTCIceCandidateInit[]};
 export type MotionPeer={id:string;online:boolean;state:{left?:boolean;realtime?:number;rtc?:Record<string,MotionSignal>}};
-type Link={pc:RTCPeerConnection;channel?:RTCDataChannel;session:string;signal?:MotionSignal;remoteSet:boolean;candidates:number;busy:boolean;created:number;received:number;ping:number;offset?:number;rtt:number};
+type Link={pc:RTCPeerConnection;channel?:RTCDataChannel;session:string;signal?:MotionSignal;remoteSet:boolean;candidates:number;busy:boolean;created:number;opened?:number;received:number;ping:number;offset?:number;rtt:number};
 const validState=(s:LiveState)=>s&&[s.x,s.z,s.yaw,s.speed,s.progress,s.sequence].every(Number.isFinite)&&Number.isSafeInteger(s.sequence)&&s.sequence!>=0&&Math.abs(s.x)<=3000&&Math.abs(s.z)<=3000&&s.speed>=0&&s.speed<=160&&s.progress>=0&&s.progress<=6
  &&[s.vx,s.vz].every(v=>v===undefined||typeof v==='number'&&Number.isFinite(v)&&Math.abs(v)<=160)
  &&(s.steer===undefined||Number.isFinite(s.steer)&&Math.abs(s.steer)<=.6)&&(s.lift===undefined||Number.isFinite(s.lift)&&s.lift>=0&&s.lift<=.12)
@@ -96,8 +96,19 @@ export class PeerMotion {
   let state:LiveState|undefined;
   for(const [id,link] of this.links){
    const channel=link.channel;
-   if(now-link.created>15000&&(channel?.readyState!=='open'||now-link.received>5000)){this.close(id);continue;}
-   if(channel?.readyState!=='open'||channel.bufferedAmount>8192)continue;
+   if(channel?.readyState!=='open'){
+    if(now-link.created>15000)this.close(id);
+    continue;
+   }
+   // After a render stall a tick can run before queued datagrams. Keep a
+   // connected channel alive while the relay covers the gap. Only recycle
+   // a genuinely silent channel or a failed transport.
+   link.opened??=now;
+   const idle=now-Math.max(link.opened,link.received);
+   if(idle>30000||link.pc.connectionState==='failed'||link.pc.connectionState==='closed'){
+    this.close(id);continue;
+   }
+   if(channel.bufferedAmount>8192)continue;
    try{
     if(now-link.ping>=1000){link.ping=now;channel.send(JSON.stringify({kind:'ping',t:now}));}
     state??=this.state();if(state){const time=Number.isFinite(state.frameTime)?Math.max(now-5000,Math.min(now,state.frameTime!)):now;channel.send(JSON.stringify({kind:'state',t:time,state}));}

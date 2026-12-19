@@ -17,6 +17,29 @@ test('an outstanding direct link gets time for an answer before relay-only start
  live.dispose();
 });
 
+test('resuming a stalled grid keeps working channels but recycles a silent one',()=>{
+ let now=0;
+ const sent=[],received=[];
+ const channel={label:'race-motion',readyState:'open',bufferedAmount:0,send(data){sent.push(JSON.parse(data));},close(){this.readyState='closed';}};
+ const pc={connectionState:'connected',createDataChannel:()=>channel,createOffer:()=>new Promise(()=>{}),close(){this.closed=true;}};
+ const state={x:3,z:0,yaw:0,speed:20,progress:0,sequence:1};
+ const live=new PeerMotion(()=>state,(_,s)=>received.push(s.sequence),()=>pc,()=>now);
+ live.update([{id:'b',online:true,state:{realtime:1}}],'a');
+ const deliver=sequence=>channel.onmessage({data:JSON.stringify({kind:'state',t:now,state:{...state,sequence}})});
+ live.tick();now=16000;deliver(1);live.tick();
+ now+=9800;
+ assert.equal(live.active,false,'the relay should cover an interruption');
+ live.tick();
+ assert.equal(channel.readyState,'open');
+ assert.equal(sent.at(-1).t,now,'immediately send the resumed frame');
+ deliver(2);
+ assert.equal(live.active,true);
+ assert.deepEqual(received,[1,2]);
+ now+=31000;live.tick();
+ assert.ok(pc.closed);
+ live.dispose();
+});
+
 test('room signalling is bounded and strips unrelated fields',()=>{
  const signal={session:'session',type:'offer',sdp:'v=0',candidates:[{candidate:'candidate:1',sdpMid:'0',sdpMLineIndex:0,secret:'discard'},{candidate:'x'.repeat(601)}],extra:'discard'};
  const filtered=motionSignals({driver:signal,bad:{...signal,sdp:'x'.repeat(6001)}});
